@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"babylon/internal/model"
@@ -55,5 +56,26 @@ func TestHistoryDiffAndDelete(t *testing.T) {
 		if n != 0 {
 			t.Errorf("%s = %d after deleting all scans", q, n)
 		}
+	}
+}
+
+func TestScanStagesRoundTrip(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := New(db)
+	defer st.Close()
+	ctx := context.Background()
+	id, _ := st.CreateScan(ctx, "s", "basic", []string{"10.0.0.1"}, map[string]any{})
+	if sm, _ := st.GetScanSummary(ctx, id); len(sm.Stages) != 0 {
+		t.Fatalf("a scan that has not started has no stages: %v", sm.Stages)
+	}
+	if err := st.SetScanStages(ctx, id, []string{"sweep", "portscan", "native"}); err != nil {
+		t.Fatal(err)
+	}
+	sm, _ := st.GetScanSummary(ctx, id)
+	if len(sm.Stages) != 3 || sm.Stages[1] != "portscan" {
+		t.Fatalf("stages: %v", sm.Stages)
 	}
 }

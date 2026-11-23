@@ -258,7 +258,13 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 	if nworkers <= 0 {
 		nworkers = 2
 	}
-	orch, err := orchestrator.New(a.St, scan.Stages(res, a.St, sopt), orchestrator.Config{
+	stages := scan.Stages(res, a.St, sopt)
+	names := make([]string, len(stages))
+	for i, st := range stages {
+		names[i] = st.Name
+	}
+	_ = a.St.SetScanStages(ctx, id, names)
+	orch, err := orchestrator.New(a.St, stages, orchestrator.Config{
 		Classes: map[string]int{scan.ClassNmap: workers, scan.ClassNuclei: nworkers, scan.ClassNative: 4},
 		DataDir: a.Home,
 	})

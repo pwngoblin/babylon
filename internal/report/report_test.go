@@ -234,3 +234,32 @@ func TestTriagedFindingsLeaveTheCountsAndAreListed(t *testing.T) {
 		t.Fatalf("expired decision should resurface the finding with a note: %+v", r.Findings)
 	}
 }
+
+// A scan that has just started has no hosts or findings. The JSON must say [] and
+// not null, or the UI crashes on rep.findings.filter.
+func TestEmptyScanReportHasEmptyArraysNotNull(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "e.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	defer st.Close()
+	ctx := context.Background()
+	id, _ := st.CreateScan(ctx, "new", "basic", []string{"10.0.0.1"}, map[string]any{})
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := WriteJSON(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"findings": []`, `"hosts": []`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("want %s in the JSON of an empty scan:\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), `": null`) {
+		t.Errorf("a null in the empty-scan report will break array handling in clients:\n%s", b.String())
+	}
+}

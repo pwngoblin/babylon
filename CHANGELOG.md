@@ -15,6 +15,7 @@
 - SMB guest-access check: detects servers that grant a session to unknown users and lists readable shares (read-only).
 - `babylon config-audit`: offline Cisco IOS/IOS-XE hardening audit of an exported config (13 rules), stored as a scan so compliance, triage and trends work.
 - Web UI: Assets, Trends and Triage pages and a triage form on each finding.
+- Web UI: live progress panel on a running scan (stage, percent, elapsed, rough time left); fixed a crash on the Findings and Hosts tabs while a scan had no results yet (the report JSON sent null instead of []).
 - `docs/roadmap/PLAN.md`: plan for closing the gap to Nessus.
 
 ## 0.1.1

@@ -23,6 +23,7 @@ type ScanSummary struct {
 	Hosts      int
 	Services   int
 	Findings   map[string]int // severity -> count
+	Stages     []string       // stages this scan runs, in order (set when it starts; empty for older scans)
 }
 
 // ListScans returns scan history, newest first.
@@ -66,6 +67,9 @@ func (s *Store) GetScanSummary(ctx context.Context, id int64) (ScanSummary, erro
 		return sm, fmt.Errorf("scan %d: %w", id, err)
 	}
 	_ = json.Unmarshal([]byte(tj), &sm.Targets)
+	var stj string
+	_ = s.DB.QueryRowContext(ctx, `SELECT stages_json FROM scan WHERE id=?`, id).Scan(&stj)
+	_ = json.Unmarshal([]byte(stj), &sm.Stages)
 	return sm, s.fillSummary(ctx, &sm)
 }
 
@@ -279,4 +283,16 @@ func (s *Store) ScanOptionsJSON(ctx context.Context, id int64) (string, error) {
 	var o string
 	err := s.DB.QueryRowContext(ctx, `SELECT options_json FROM scan WHERE id=?`, id).Scan(&o)
 	return strings.TrimSpace(o), err
+}
+
+// SetScanStages records the stage names a scan will run, in order.
+func (s *Store) SetScanStages(ctx context.Context, id int64, stages []string) error {
+	b, err := json.Marshal(stages)
+	if err != nil {
+		return err
+	}
+	return s.W.Do(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE scan SET stages_json=? WHERE id=?`, string(b), id)
+		return err
+	})
 }

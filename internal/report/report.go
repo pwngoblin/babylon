@@ -167,7 +167,9 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 	if err != nil {
 		return nil, err
 	}
-	r := &Report{SchemaVersion: SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339)}
+	// Slices start empty, not nil: a running scan has no findings or hosts yet, and the JSON
+	// must be [] (clients call .filter on it), not null.
+	r := &Report{SchemaVersion: SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339), Hosts: []Host{}, Findings: []Finding{}}
 	r.Scan = ScanInfo{ID: sum.ID, Name: sum.Name, Template: sum.Template, Status: sum.Status, Targets: sum.Targets,
 		StartedAt: sum.StartedAt, FinishedAt: sum.FinishedAt, Accuracy: accuracy}
 	r.Summary = Summary{Hosts: sum.Hosts, Services: sum.Services, FindingsBySev: sum.Findings, JobsFailed: sum.JobsFailed,
