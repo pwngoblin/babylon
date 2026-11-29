@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -28,6 +29,7 @@ import (
 	"time"
 
 	"babylon/internal/app"
+	"babylon/internal/feeds"
 )
 
 //go:embed static/*
@@ -47,6 +49,9 @@ type Server struct {
 	mgr     *manager
 	version string
 	static  http.Handler
+	// feedJob runs the one allowed feed update; feedRun is feeds.Run, replaced in tests.
+	feedJob *feedJob
+	feedRun func(ctx context.Context, out io.Writer, o feeds.Options) error
 }
 
 // NewToken returns a fresh random access token.
@@ -80,12 +85,20 @@ func New(a *app.App, token, listen, version string, maxConcurrent int) (*Server,
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{app: a, token: token, hosts: hosts, version: version, mgr: newManager(a, maxConcurrent), static: http.FileServer(http.FS(sub))}
+	s := &Server{app: a, token: token, hosts: hosts, version: version, mgr: newManager(a, maxConcurrent), static: http.FileServer(http.FS(sub)), feedJob: &feedJob{}}
+	s.feedRun = func(ctx context.Context, out io.Writer, o feeds.Options) error { return feeds.Run(ctx, out, o, nil) }
+	// A feed update holds a long database write; scans (manual or scheduled) wait for it instead of failing with a busy database.
+	s.mgr.blocked = func() string {
+		if s.feedJob.running() || s.externalUpdateRunning() {
+			return "a feed update is running; wait for it to finish (Feeds page)"
+		}
+		return ""
+	}
 	return s, nil
 }
 
 // Manager exposes shutdown/recovery for the process owner.
-func (s *Server) Shutdown() { s.mgr.shutdown() }
+func (s *Server) Shutdown() { s.shutdownFeeds(); s.mgr.shutdown() }
 
 // RunScheduler starts due scheduled scans until ctx ends.
 func (s *Server) RunScheduler(ctx context.Context) { s.mgr.runScheduler(ctx) }
@@ -94,6 +107,9 @@ func (s *Server) RunScheduler(ctx context.Context) { s.mgr.runScheduler(ctx) }
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", s.api(s.status))
+	mux.HandleFunc("GET /api/feeds", s.api(s.feedsStatus))
+	mux.HandleFunc("POST /api/feeds/update", s.api(s.feedsUpdate))
+	mux.HandleFunc("POST /api/feeds/cancel", s.api(s.feedsCancel))
 	mux.HandleFunc("GET /api/scans", s.api(s.listScans))
 	mux.HandleFunc("POST /api/scans", s.api(s.createScan))
 	mux.HandleFunc("GET /api/scans/{id}", s.api(s.getScan))

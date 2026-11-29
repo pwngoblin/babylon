@@ -77,6 +77,7 @@ async function route() {
     else if (parts[0] === 'trends') { setNav('trends'); await trendsView(); }
     else if (parts[0] === 'triage') { setNav('triage'); await triageView(); }
     else if (parts[0] === 'schedules') { setNav('schedules'); await schedulesView(); }
+    else if (parts[0] === 'feeds') { setNav('feeds'); await feedsView(); }
     else if (parts[0] === 'status') { setNav('status'); await statusView(); }
     else if (parts[0] === 'scan' && parts[1]) { setNav('scans'); await scanView(+parts[1], parts[2] || 'overview'); }
     else if (parts[0] === 'compare' && parts[1] && parts[2]) { setNav('scans'); await compareView(+parts[1], +parts[2]); }
@@ -573,6 +574,52 @@ async function statusView() {
       row('Nuclei templates', s.nuclei_templates.indexed ? s.nuclei_templates.count + ' indexed (updated ' + s.nuclei_templates.updated.slice(0, 10) + ')' : 'not indexed. Run: babylon update-feeds', s.nuclei_templates.indexed),
       row('Privileges', s.privilege + (s.sudo_allowed ? '; sudo allowed' : '')),
       row('Data', 'All results are stored in your local database; nothing leaves this machine.')))));
+}
+
+// ---------- feeds (vulnerability data) ----------
+const fmtAge = sec => sec < 90 ? 'just now' : sec < 5400 ? Math.round(sec / 60) + ' min ago' : sec < 172800 ? Math.round(sec / 3600) + ' h ago' : Math.round(sec / 86400) + ' days ago';
+async function feedsView() {
+  const body = el('div');
+  const render = async () => {
+    const r = await api('/api/feeds');
+    const running = r.job.state === 'running';
+    const stale = r.feeds.filter(f => f.stale);
+    const staleKeys = [...new Set(stale.map(f => f.name.split(':')[0]))];
+    const start = async only => {
+      try { await api('/api/feeds/update', { method: 'POST', body: { only } }); toast('Update started'); } catch (e) { toast(e.message); }
+      render();
+    };
+    clear(body);
+    body.append(...[
+      stale.length && !running ? el('div', { class: 'alert error', role: 'alert' }, stale.length + ' of ' + r.feeds.length + ' data sets are out of date. A scan with old data can miss recent vulnerabilities and will look exactly like a clean result.') : null,
+      r.feeds.length ? el('div', { class: 'table-wrap' }, el('table', {},
+        el('thead', {}, el('tr', {}, ...['Data set', 'Records', 'Last updated', 'State'].map(h => el('th', {}, h)))),
+        el('tbody', {}, r.feeds.map(f => el('tr', {},
+          el('td', { class: 'mono' }, f.name), el('td', {}, f.records.toLocaleString()),
+          el('td', {}, fmtAge(f.age_seconds), el('span', { class: 'muted' }, '  ' + fmtTime(f.fetched_at))),
+          el('td', {}, f.partial ? el('span', { class: 'badge s-failed' }, 'partial: rerun to continue') : f.stale ? el('span', { class: 'badge s-failed' }, 'out of date') : el('span', { class: 'badge s-completed' }, 'current'))))))) :
+        el('div', { class: 'card muted' }, 'Nothing is indexed yet. Choose “Update everything” (the first run downloads a lot of data and can take 30 minutes or more).'),
+      el('div', { class: 'card' },
+        el('div', { class: 'row' },
+          el('button', { class: 'primary', disabled: running || !staleKeys.length, onclick: () => start(staleKeys) }, 'Update out-of-date data'),
+          ' ', el('button', { disabled: running, onclick: () => { if (confirm('Download and index everything? This can take 30 minutes or more and uses several GB of disk. Scans cannot start while it runs.')) start(r.available); } }, 'Update everything'),
+          running ? [' ', r.job.external ? el('span', { class: 'muted' }, 'Stop it in the terminal that started it (Ctrl-C).') : el('button', { onclick: async () => { try { await api('/api/feeds/cancel', { method: 'POST' }); } catch (e) { toast(e.message); } render(); } }, 'Cancel')] : null),
+        el('p', { class: 'muted' }, 'Scans cannot start while data is updating, and an update cannot start while a scan runs. Big sets (Ubuntu, Debian, NVD) spend most of the time writing to the database; the log shows a heartbeat so you can tell it is alive.')),
+      r.job.state !== 'idle' ? el('div', { class: 'card' },
+        el('div', {}, el('strong', {}, running ? 'Updating ' : r.job.state === 'done' ? 'Finished ' : r.job.state === 'cancelled' ? 'Cancelled ' : r.job.state === 'interrupted' ? 'Interrupted (the process stopped) ' : 'Failed '),
+          r.job.external ? el('span', { class: 'muted' }, '(started from the command line) ') : null,
+          (r.job.only || []).join(', '), '  ',
+          el('span', { class: 'muted' }, running ? fmtDur((Date.now() - Date.parse(r.job.started_at)) / 1000) + ' elapsed' : (r.job.finished_at ? 'took ' + fmtDur((Date.parse(r.job.finished_at) - Date.parse(r.job.started_at)) / 1000) : ''))),
+        running ? el('div', { class: 'progress indeterminate', role: 'progressbar', 'aria-label': 'Updating, total time unknown' }, el('span', {})) : null,
+        r.job.error ? errBox(new Error(r.job.error)) : null,
+        el('pre', { class: 'log', tabindex: 0, 'aria-label': 'Update log' }, (r.job.log || []).join('\n') || 'starting...')) : null].filter(n => n != null && n !== false));
+    const pre = body.querySelector('pre.log');
+    if (pre) pre.scrollTop = pre.scrollHeight;
+    if (running) poll(render, 2000); else stopTimer();
+  };
+  mount(el('h1', {}, 'Data feeds'),
+    el('p', { class: 'sub' }, 'The vulnerability data scans match against. Everything is stored locally; nothing from your scans leaves this machine.'), body);
+  await render();
 }
 
 route();

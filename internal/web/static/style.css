@@ -83,3 +83,9 @@ pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px
 @media (max-width: 640px) { .topbar { padding: 0 12px; gap: 8px; } th, td { padding: 8px; } }
 
 .sortbtn { all: unset; cursor: pointer; text-transform: inherit; letter-spacing: inherit; } .sortbtn:hover, .sortbtn:focus-visible { color: var(--fg, inherit); text-decoration: underline; }
+
+pre.log { max-height: 320px; overflow: auto; background: #0f172a; color: #e2e8f0; margin: 10px 0 0; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
+.progress.indeterminate > span { width: 35%; animation: slide 1.4s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
+@media (prefers-reduced-motion: reduce) { .progress.indeterminate > span { animation: none; width: 100%; opacity: .5; } }
+.table-wrap + .card, .card + .card, .alert + .table-wrap { margin-top: 12px; }
