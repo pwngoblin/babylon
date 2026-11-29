@@ -92,6 +92,7 @@ checks:
         expect: { status: 200, body: '"agent"\s*:\s*"(?P<ver>[^"]+)"' }
     finding:
       title: Jolokia agent ${ver} is reachable without authentication
+      cwe: [CWE-306]
       synopsis: JMX management is exposed over HTTP.
       description: Jolokia lets callers read and, depending on configuration, invoke JMX operations on the JVM. Exposed instances have led to remote code execution.
       remediation: Require authentication on Jolokia, restrict it with a policy file, and bind it to a private interface.
@@ -112,6 +113,7 @@ checks:
         expect: { status: 200, header: { X-Jenkins: '.+' }, body: '"mode"' }
     finding:
       title: Jenkins allows anonymous read access
+      cwe: [CWE-306]
       synopsis: Job and node information can be read without logging in.
       description: Anonymous read access exposes job names, build output, node details and configuration, and is often the first step toward a takeover.
       remediation: Enable security, disable anonymous read access (Matrix or role-based authorization), and put Jenkins behind authentication.
@@ -152,6 +154,7 @@ checks:
         expect: { status: 200, body: 'NameNodeInfo' }
     finding:
       title: Hadoop NameNode JMX is readable without authentication
+      cwe: [CWE-306]
       synopsis: Cluster layout and file system statistics are public.
       description: The NameNode JMX servlet lists live nodes, capacity and version, and shows that the HDFS web interface is not protected.
       remediation: Enable Kerberos/SPNEGO authentication for the Hadoop web interfaces and restrict them to administrative networks.

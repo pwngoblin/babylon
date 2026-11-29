@@ -145,7 +145,7 @@ func (d *Def) finding(s store.ServiceInfo, evidence string, caps map[string]stri
 	}
 	return native.Finding{
 		Port: s.Port, Proto: s.Proto, Title: sub(d.Finding.Title), Severity: d.Severity,
-		CVSS: d.Finding.CVSS, CVEs: d.Finding.CVEs,
+		CVSS: d.Finding.CVSS, CVSSVector: d.Finding.CVSSVector, CVEs: d.Finding.CVEs, CWEs: d.Finding.CWEs,
 		Synopsis: sub(d.Finding.Synopsis), Description: sub(d.Finding.Description),
 		Remediation: sub(d.Finding.Remediation), Evidence: sub(evidence),
 		Confidence: conf, Detection: det,

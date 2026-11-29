@@ -12,6 +12,7 @@ checks:
         expect: { status: 200, body: '"flink-version"\s*:\s*"(?P<ver>[^"]+)"' }
     finding:
       title: Apache Flink ${ver} dashboard is reachable without authentication
+      cwe: [CWE-306]
       synopsis: Anyone who can connect can submit jobs to the cluster.
       description: The Flink web interface has no authentication by default and lets users upload and run JAR files, which is remote code execution on the cluster.
       remediation: Do not expose the dashboard. Put it behind an authenticating proxy or restrict it to administrative hosts.
@@ -32,6 +33,7 @@ checks:
         expect: { status: 200, body: '(?s)"config".*"member"' }
     finding:
       title: Nomad API answers without authentication
+      cwe: [CWE-306]
       synopsis: Cluster configuration is readable, so ACLs are not enforced.
       description: With ACLs disabled anyone who reaches the API can read cluster state and submit jobs, which run commands on the nodes.
       remediation: Enable ACLs (acl { enabled = true }), enable mutual TLS, and bind the API to a private interface.
@@ -52,6 +54,7 @@ checks:
         expect: { status: 200, body: '"kafka_cluster_id"' }
     finding:
       title: Kafka Connect REST API is reachable without authentication
+      cwe: [CWE-306]
       synopsis: Connectors can be listed and created by anyone who can connect.
       description: The Connect REST API has no authentication by default. Creating connectors can read local files or reach internal systems from the worker host.
       remediation: Restrict the REST listener to a private interface, add an authentication extension, and firewall port 8083.
@@ -72,6 +75,7 @@ checks:
         expect: { status: 200, body: '"num_cores"' }
     finding:
       title: cAdvisor container metrics are readable without authentication
+      cwe: [CWE-306]
       synopsis: Host hardware details and every container's name and image are exposed.
       description: cAdvisor shows the machine layout and all running containers with their images and resource use, which helps an attacker map the host.
       remediation: Bind cAdvisor to localhost or a monitoring network, or put it behind an authenticating proxy.
@@ -92,6 +96,7 @@ checks:
         expect: { status: 200, body: '(?m)^node_exporter_build_info' }
     finding:
       title: node_exporter metrics are readable without authentication
+      cwe: [CWE-306]
       synopsis: Detailed host metrics are exposed to the network.
       description: node_exporter publishes kernel version, mounts, network interfaces and load, which is useful reconnaissance for an attacker.
       remediation: Bind node_exporter to localhost or a monitoring network, or enable its TLS and basic-auth web config.

@@ -263,3 +263,107 @@ func TestEmptyScanReportHasEmptyArraysNotNull(t *testing.T) {
 		t.Errorf("a null in the empty-scan report will break array handling in clients:\n%s", b.String())
 	}
 }
+
+func TestNetworkAndPackageFindingsForOneCVEAreOneItem(t *testing.T) {
+	st, id := seed(t) // seed already holds a nuclei finding for CVE-2021-1 on 10.0.0.5:443
+	ctx := context.Background()
+	st.RecordFinding(ctx, id, model.Finding{Fingerprint: "pkg", Address: "10.0.0.5", Title: "CVE-2021-1: nginx 1.16.0", Family: "Outdated package",
+		Severity: "critical", CVEs: []string{"CVE-2021-1"}, Confidence: model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:x",
+		Product: "nginx", Version: "1.16.0"})
+	before, _ := Build(ctx, st, id, "normal")
+	var pkg *Finding
+	crit := 0
+	for i, f := range before.Findings {
+		if f.Family == "Outdated package" {
+			pkg = &before.Findings[i]
+		}
+		if f.Severity == "critical" {
+			crit++
+		}
+	}
+	if pkg == nil || len(pkg.AlsoSeen) != 1 || pkg.AlsoSeen[0].Port != 443 {
+		t.Fatalf("package finding must carry the folded port finding: %+v", before.Findings)
+	}
+	if crit != 1 || before.Summary.FindingsBySev["critical"] != 1 {
+		t.Fatalf("one vulnerability must count once: list=%d summary=%d", crit, before.Summary.FindingsBySev["critical"])
+	}
+	if len(pkg.CVEs) != 1 {
+		t.Fatalf("CVE list must not change: %v", pkg.CVEs)
+	}
+	var md bytes.Buffer
+	WriteMarkdown(&md, before)
+	if !strings.Contains(md.String(), "Also reachable on port 443/tcp") {
+		t.Error("markdown must show the folded finding")
+	}
+	// Triaging the network-side finding keeps the package finding, with nothing folded in.
+	var netID int64
+	all, _ := st.ListFindings(ctx, id, "")
+	for _, f := range all {
+		if f.Port == 443 && len(f.CVEs) > 0 {
+			netID = f.ID
+		}
+	}
+	if err := st.SetTriage(ctx, netID, "false_positive", "test", nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := Build(ctx, st, id, "normal")
+	var pkgAfter *Finding
+	for i, f := range after.Findings {
+		if f.Family == "Outdated package" {
+			pkgAfter = &after.Findings[i]
+		}
+	}
+	if pkgAfter == nil || len(pkgAfter.AlsoSeen) != 0 || len(after.Triaged) != 1 {
+		t.Fatalf("a triaged network finding must stay triaged and not be folded: %+v triaged=%d", pkgAfter, len(after.Triaged))
+	}
+}
+
+func TestFindingsCarryTheWeaknessClassOfTheirCVEs(t *testing.T) {
+	st, id := seed(t) // finding "a" has CVE-2021-1
+	ctx := context.Background()
+	if err := st.UpsertCVEs(ctx, []store.CVERecord{{ID: "CVE-2021-1", CWE: "CWE-787", Status: "Analyzed"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if len(f.CVEs) > 0 {
+			got = f.CWEs
+		}
+	}
+	if len(got) != 1 || got[0] != "CWE-787" {
+		t.Fatalf("cwe_ids = %v", got)
+	}
+	var md bytes.Buffer
+	WriteMarkdown(&md, r)
+	if !strings.Contains(md.String(), "Weakness (CWE):** CWE-787") {
+		t.Error("markdown must show the CWE")
+	}
+	for _, f := range r.Findings {
+		if len(f.CVEs) == 0 && len(f.CWEs) != 0 {
+			t.Errorf("a finding without CVEs must not invent a CWE: %+v", f)
+		}
+	}
+}
+
+func TestCheckDeclaredCWEWithoutACVEReachesTheReport(t *testing.T) {
+	st, id := seed(t)
+	ctx := context.Background()
+	if err := st.RecordFinding(ctx, id, model.Finding{Fingerprint: "m", Address: "10.0.0.5", Port: 6379, Proto: "tcp", Title: "Redis without authentication",
+		Severity: "high", Confidence: model.ConfConfirmed, Engine: "native", EngineRef: "redis-unauth", CWEs: []string{"cwe-306", "CWE-306"}}); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := Build(ctx, st, id, "normal")
+	for _, f := range r.Findings {
+		if f.Title == "Redis without authentication" {
+			if len(f.CWEs) != 1 || f.CWEs[0] != "CWE-306" {
+				t.Fatalf("declared cwe must be stored upper-case and distinct: %v", f.CWEs)
+			}
+			return
+		}
+	}
+	t.Fatal("finding missing")
+}

@@ -96,7 +96,9 @@ type Finding struct {
 	Title       string
 	Severity    string
 	CVSS        *float64
+	CVSSVector  string
 	CVEs        []string
+	CWEs        []string
 	Synopsis    string
 	Description string
 	Remediation string
@@ -238,7 +240,7 @@ func toModel(c Check, env *Env, f Finding) model.Finding {
 	return model.Finding{
 		Fingerprint: correlate.Fingerprint(env.Address, f.Port, proto, nil, correlate.CheckKey("native", c.ID)),
 		Address:     env.Address, Port: f.Port, Proto: proto,
-		Title: f.Title, Family: c.Family, Severity: f.Severity, CVSS: f.CVSS, CVEs: f.CVEs,
+		Title: f.Title, Family: c.Family, Severity: f.Severity, CVSS: f.CVSS, CVSSVector: f.CVSSVector, CVEs: f.CVEs, CWEs: f.CWEs,
 		Synopsis: f.Synopsis, Description: f.Description, Remediation: f.Remediation,
 		Solution: solution(f.Remediation), Confidence: conf, Detection: det,
 		Engine: "native", EngineRef: c.ID, Evidence: correlate.Redact(f.Evidence),

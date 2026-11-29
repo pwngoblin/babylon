@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"babylon/internal/feeds"
 	"babylon/internal/report"
 	"babylon/internal/runner"
 )
@@ -57,7 +58,7 @@ func newDoctorCmd() *cobra.Command {
 				fmt.Fprintf(cmd.OutOrStdout(), "[warn] pdf     no Chrome/Chromium/weasyprint found (PDF export unavailable; HTML still works)\n")
 			}
 			if _, err := exec.LookPath("nuclei"); err == nil {
-				detail, ok, ran := nucleiSelfTest(cmd.Context(), nucleiDir(home), 20*time.Second)
+				detail, ok, ran := nucleiSelfTest(cmd.Context(), feeds.NucleiDir(home), 20*time.Second)
 				mark := "ok  "
 				switch {
 				case !ran:

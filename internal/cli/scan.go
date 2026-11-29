@@ -233,6 +233,9 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 		}
 		fmt.Fprintln(w)
 	}
+	// A failed login must be as visible as a finding: "no findings" from a host that was never
+	// audited is not "secure" (Nessus plugin 19506 reports the same thing).
+	writeAuditWarnings(w, context.WithoutCancel(ctx), st, id)
 	bg := context.WithoutCancel(ctx)
 	live, _ := st.LiveHosts(bg, id)
 	rows, _ := st.ListServices(bg, id)
@@ -265,11 +268,16 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 	}
 	var verified, possible, informational []store.FindingRow
 	triaged := 0
+	var active []store.FindingRow
 	for _, f := range findings {
 		if f.Triage != nil && f.Triage.Active {
 			triaged++
 			continue
 		}
+		active = append(active, f)
+	}
+	active, _, _ = group.Merge(active) // same CVE seen from the network and from a package audit: one item
+	for _, f := range active {
 		switch {
 		case f.Severity == "info":
 			informational = append(informational, f)
@@ -405,4 +413,22 @@ func (o scanOptions) dbCreds() (*dbaudit.Creds, error) {
 		c.Label = o.dbUser
 	}
 	return c, nil
+}
+
+// writeAuditWarnings lists hosts whose credentialed audit did not fully succeed.
+func writeAuditWarnings(w io.Writer, ctx context.Context, st *store.Store, id int64) {
+	sess, err := st.AuditSessions(ctx, id)
+	if err != nil {
+		return
+	}
+	for _, a := range sess {
+		if a.Result == "ok" {
+			continue
+		}
+		why := a.Error
+		if why == "" {
+			why = "no detail recorded"
+		}
+		fmt.Fprintf(w, "  WARNING: credentialed audit %s on %s: %s\n           Only unauthenticated findings exist for this host; patch and configuration checks did NOT run.\n", a.Result, a.Address, why)
+	}
 }

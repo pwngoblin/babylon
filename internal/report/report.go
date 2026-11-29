@@ -110,6 +110,7 @@ type Finding struct {
 	Proto       string   `json:"proto,omitempty"`
 	Family      string   `json:"family,omitempty"`
 	CVEs        []string `json:"cve_ids,omitempty"`
+	CWEs        []string `json:"cwe_ids,omitempty"`
 	CVSS        *float64 `json:"cvss_score,omitempty"`
 	EPSS        *float64 `json:"epss_score,omitempty"`
 	KEV         bool     `json:"kev"`
@@ -122,6 +123,9 @@ type Finding struct {
 	Evidence    string   `json:"evidence,omitempty"`
 	Engines     []string `json:"engines"`
 	Possible    bool     `json:"possible"` // unverified, version-based
+	// AlsoSeen lists network-side findings for the same CVE(s) on this host that were folded
+	// into this package finding (the vulnerable software is also reachable on that port).
+	AlsoSeen []group.Corroboration `json:"also_seen,omitempty"`
 }
 
 // Group is a root cause: several CVE findings from one outdated product.
@@ -214,16 +218,29 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		return nil, err
 	}
 	var shown []store.FindingRow
+	notes := map[int64]string{}
+	var live []store.FindingRow
 	for _, f := range fs {
-		note := ""
 		if f.Triage != nil {
 			if f.Triage.Active {
 				r.Triaged = append(r.Triaged, Triaged{ID: f.ID, Title: f.Title, Host: f.Address, Port: f.Port, Severity: f.Severity,
 					Status: f.Triage.Status, Reason: f.Triage.Reason, ExpiresAt: f.Triage.ExpiresAt})
 				continue
 			}
-			note = "an earlier " + strings.ReplaceAll(f.Triage.Status, "_", " ") + " decision expired on " + f.Triage.ExpiresAt + ": review it"
+			notes[f.ID] = "an earlier " + strings.ReplaceAll(f.Triage.Status, "_", " ") + " decision expired on " + f.Triage.ExpiresAt + ": review it"
 		}
+		live = append(live, f)
+	}
+	// One vulnerability, one finding: a network-side finding for a CVE that a package audit
+	// already reports on the same host is folded into it (nothing is deleted or re-keyed).
+	live, also, folded := group.Merge(live)
+	for _, f := range folded {
+		if r.Summary.FindingsBySev[f.Severity] > 0 {
+			r.Summary.FindingsBySev[f.Severity]--
+		}
+	}
+	for _, f := range live {
+		note := notes[f.ID]
 		possible := f.Confidence == "tentative" && f.Severity != "info"
 		switch {
 		case f.Severity == "info":
@@ -239,8 +256,8 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		shown = append(shown, f)
 		r.Findings = append(r.Findings, Finding{
 			ID: f.ID, Criticality: store.CriticalityName(f.Criticality), TriageNote: note, Severity: f.Severity, Confidence: f.Confidence, Detection: f.Detection, Title: f.Title, Host: f.Address,
-			Port: f.Port, Proto: f.Proto, Family: f.Family, CVEs: f.CVEs, CVSS: f.CVSS, EPSS: f.EPSS, KEV: f.KEV, Exploits: f.Exploits, Product: f.Product, Version: f.Version, Synopsis: f.Synopsis,
-			Description: f.Description, Remediation: f.Remediation, Evidence: f.Evidence, Engines: f.Engines, Possible: possible,
+			Port: f.Port, Proto: f.Proto, Family: f.Family, CVEs: f.CVEs, CWEs: f.CWEs, CVSS: f.CVSS, EPSS: f.EPSS, KEV: f.KEV, Exploits: f.Exploits, Product: f.Product, Version: f.Version, Synopsis: f.Synopsis,
+			Description: f.Description, Remediation: f.Remediation, Evidence: f.Evidence, Engines: f.Engines, Possible: possible, AlsoSeen: also[f.ID],
 		})
 	}
 
@@ -348,6 +365,12 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 				fmt.Fprintf(&b, "> **%s**\n\n", mdInline(f.TriageNote))
 			}
 			fmt.Fprintf(&b, "- **Host:** %s\n- **Confidence:** %s (%s)\n- **Detected by:** %s\n- **Finding id:** %d\n", mdInline(where), f.Confidence, f.Detection, mdInline(strings.Join(f.Engines, ", ")), f.ID)
+			if len(f.CWEs) > 0 {
+				fmt.Fprintf(&b, "- **Weakness (CWE):** %s\n", mdInline(strings.Join(f.CWEs, ", ")))
+			}
+			for _, a := range f.AlsoSeen {
+				fmt.Fprintf(&b, "- **Also reachable on port %d/%s:** %s (%s, %s; finding id %d)\n", a.Port, mdInline(a.Proto), mdInline(a.Title), a.Confidence, mdInline(strings.Join(a.Engines, ", ")), a.FindingID)
+			}
 			if len(f.CVEs) > 0 {
 				fmt.Fprintf(&b, "- **CVE:** %s\n", mdInline(strings.Join(f.CVEs, ", ")))
 			}

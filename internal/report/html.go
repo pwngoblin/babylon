@@ -255,8 +255,9 @@ details>div{padding:4px 14px 12px}pre{white-space:pre-wrap;word-break:break-word
 {{define "finding"}}<details><summary><span class="badge {{.Severity}}">{{title .Severity}}</span>
 {{if .KEV}}<span class="badge kev">KEV</span>{{end}}{{if .Exploits}} <span class="badge conf" title="Public exploit: {{join .Exploits ", "}}">exploit</span>{{end}} <span class="badge conf">{{.Confidence}}</span> {{.Title}}
 <span class="mut mono">{{.Host}}{{if .Port}}:{{port .Port .Proto}}{{end}}</span></summary><div>
-<div class="mut">CVSS {{f1 .CVSS}} · EPSS {{pct .EPSS}} · {{.Detection}} · {{join .Engines ", "}}{{if .CVEs}} · {{join .CVEs ", "}}{{end}}</div>
+<div class="mut">CVSS {{f1 .CVSS}} · EPSS {{pct .EPSS}} · {{.Detection}} · {{join .Engines ", "}}{{if .CVEs}} · {{join .CVEs ", "}}{{end}}{{if .CWEs}} · {{join .CWEs ", "}}{{end}}</div>
 {{if .Synopsis}}<p>{{.Synopsis}}</p>{{end}}{{if .Description}}<p>{{.Description}}</p>{{end}}
+{{range .AlsoSeen}}<p class="mut">Also reachable on port {{.Port}}/{{.Proto}}: {{.Title}} ({{.Confidence}}, {{join .Engines ", "}})</p>{{end}}
 {{if .Remediation}}<p><b>Fix:</b> {{.Remediation}}</p>{{end}}
 {{if .Evidence}}<details><summary>Evidence</summary><pre>{{.Evidence}}</pre></details>{{end}}
 </div></details>{{end}}

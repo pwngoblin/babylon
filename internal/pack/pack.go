@@ -100,6 +100,8 @@ type FindingDef struct {
 	Remediation string   `yaml:"remediation"`
 	CVEs        []string `yaml:"cves"`
 	CVSS        *float64 `yaml:"cvss"`
+	CVSSVector  string   `yaml:"cvss_vector"` // CVSS v3.x base vector, validated
+	CWEs        []string `yaml:"cwe"`         // CWE-nnn weakness classes
 }
 
 // Test is a fixture that travels with the check. `babylon checks test` serves
@@ -129,6 +131,8 @@ var (
 	severities   = map[string]bool{"info": true, "low": true, "medium": true, "high": true, "critical": true}
 	confidences  = map[string]bool{"": true, "tentative": true, "firm": true, "confirmed": true}
 	cveRe        = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
+	cweRe        = regexp.MustCompile(`^CWE-\d{1,5}$`)
+	cvssVecRe    = regexp.MustCompile(`^CVSS:3\.[01]/AV:[NALP]/AC:[LH]/PR:[NLH]/UI:[NR]/S:[UC]/C:[NLH]/I:[NLH]/A:[NLH]$`)
 	controlRe    = regexp.MustCompile(`^[A-Za-z0-9.+-]+:[A-Za-z0-9._()-]+$`)
 	safeMethods  = map[string]bool{"GET": true, "HEAD": true, "OPTIONS": true}
 	passiveField = regexp.MustCompile(`^(banner|product|version|name|extra|cpe|os|script:[a-z0-9._-]+)$`)
@@ -190,6 +194,14 @@ func (d *Def) validate() error {
 		if !cveRe.MatchString(c) {
 			return fmt.Errorf("bad CVE id %q", c)
 		}
+	}
+	for _, w := range f.CWEs {
+		if !cweRe.MatchString(w) {
+			return fmt.Errorf("cwe %q must look like CWE-306", w)
+		}
+	}
+	if f.CVSSVector != "" && !cvssVecRe.MatchString(f.CVSSVector) {
+		return fmt.Errorf("cvss_vector %q must be a CVSS v3 base vector such as CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", f.CVSSVector)
 	}
 	for _, c := range d.Controls {
 		if !controlRe.MatchString(c) {
