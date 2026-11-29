@@ -205,6 +205,7 @@ details>div{padding:4px 14px 12px}pre{white-space:pre-wrap;word-break:break-word
 <div class="mut">Targets: <span class="mono">{{join .R.Scan.Targets ", "}}</span></div>
 <div class="mut">{{if .R.Scan.StartedAt}}Started {{.R.Scan.StartedAt}}{{end}}{{if .R.Scan.FinishedAt}} · finished {{.R.Scan.FinishedAt}}{{end}} · generated {{.R.GeneratedAt}}</div>
 
+{{range .R.DataWarnings}}<div class="note"><b>Data warning:</b> {{.Message}}. An empty result is not proof of a clean host.</div>{{end}}
 <h2>Executive summary</h2>
 <div>{{.R.Summary.Hosts}} host(s), {{.R.Summary.Services}} service(s). {{.R.Summary.Verified}} verified finding(s), {{.R.Summary.Possible}} possible, {{.R.Summary.Informational}} informational.</div>
 {{range .Notes}}<div class="note">{{.}}</div>{{end}}

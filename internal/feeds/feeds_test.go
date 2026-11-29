@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"babylon/internal/store"
 )
 
 func TestStaleAfterRules(t *testing.T) {
@@ -98,5 +100,42 @@ func TestADeadUpdateIsReportedInterruptedNotRunning(t *testing.T) {
 	}
 	if _, err := beginTracking(home, &sink, []string{"kev"}); err != nil {
 		t.Fatalf("an interrupted update must not block a new one: %v", err)
+	}
+}
+
+func TestAssessWarnsOnlyForFeedsTheScanDependedOn(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	day := 24 * time.Hour
+	snap := []store.FeedSnap{
+		{Name: "kev", FetchedAt: ago(6 * day)},         // stale (limit 3d)
+		{Name: "nvd", FetchedAt: ago(2 * day)},         // fresh
+		{Name: "osv:Debian", FetchedAt: ago(10 * day)}, // stale, but only matters if Debian was audited
+		{Name: "osv:Alpine", FetchedAt: ago(1 * day)},
+		{Name: "msrc", FetchedAt: ago(100 * day)}, // stale, only for Windows
+		{Name: "exploitdb", FetchedAt: ago(100 * day)},
+	}
+	got := Assess(snap, now, []string{"Alpine:3.17"}, false, false)
+	if len(got) != 1 || got[0].Feed != "kev" || got[0].Problem != "stale" || got[0].AgeDays != 6 {
+		t.Fatalf("network+alpine scan: %+v", got)
+	}
+	got = Assess(snap, now, []string{"Debian:12"}, true, false)
+	names := map[string]bool{}
+	for _, g := range got {
+		names[g.Feed] = true
+	}
+	if !names["kev"] || !names["osv:Debian"] || !names["msrc"] || names["nvd"] || names["exploitdb"] || len(got) != 3 {
+		t.Fatalf("debian+windows scan: %+v", got)
+	}
+}
+
+func TestAssessReportsMissingData(t *testing.T) {
+	got := Assess(nil, time.Now(), []string{"Rocky Linux:8"}, false, false)
+	m := map[string]string{}
+	for _, g := range got {
+		m[g.Feed] = g.Problem
+	}
+	if m["kev"] != "missing" || m["nvd"] != "missing" || m["osv:Rocky Linux"] != "missing" {
+		t.Fatalf("got %+v", got)
 	}
 }

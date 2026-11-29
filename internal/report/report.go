@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"babylon/internal/compliance"
+	"babylon/internal/feeds"
 	"babylon/internal/group"
 	"babylon/internal/store"
 )
@@ -29,6 +30,9 @@ type Report struct {
 	Findings      []Finding `json:"findings"`
 	Groups        []Group   `json:"root_causes,omitempty"`
 	Coverage      Coverage  `json:"coverage"`
+	// DataWarnings lists feeds that were stale or missing when the scan started: a stale feed looks exactly like
+	// "no vulnerabilities", so it is reported as loudly as a failed login.
+	DataWarnings []feeds.Freshness `json:"data_warnings,omitempty"`
 	Triaged       []Triaged `json:"triaged,omitempty"`
 	// Compliance is set by AttachCompliance when a framework was requested.
 	Compliance *compliance.Report `json:"compliance,omitempty"`
@@ -204,6 +208,7 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 			}
 		}
 	}
+	r.DataWarnings = DataWarnings(ctx, st, id)
 	for _, sv := range svcs {
 		if sv.State != "open" {
 			continue
@@ -318,6 +323,9 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	}
 	fmt.Fprintf(&b, "- **Report generated:** %s (accuracy: %s)\n\n", r.GeneratedAt, r.Scan.Accuracy)
 
+	for _, d := range r.DataWarnings {
+		fmt.Fprintf(&b, "> **Data warning:** %s. An empty result is not proof of a clean host.\n\n", mdInline(d.Message))
+	}
 	b.WriteString("## Executive summary\n\n")
 	fmt.Fprintf(&b, "%d live hosts and %d open services were assessed. ", r.Summary.Hosts, r.Summary.Services)
 	fmt.Fprintf(&b, "%d verified findings, %d possible (unverified) findings, %d informational.\n\n", r.Summary.Verified, r.Summary.Possible, r.Summary.Informational)
@@ -562,4 +570,31 @@ func writeComplianceMD(b *strings.Builder, c *compliance.Report) {
 		fmt.Fprintf(b, "\nChecks that ran but map to no control in this framework: %s.\n", cell(strings.Join(c.Unmapped, ", ")))
 	}
 	b.WriteString("\n")
+}
+
+// DataWarnings evaluates the feed snapshot a scan took at start. Scans from before snapshots existed get no
+// warning (nothing is known), never a false "fresh".
+func DataWarnings(ctx context.Context, st *store.Store, id int64) []feeds.Freshness {
+	snap, ok, err := st.ScanFeeds(ctx, id)
+	if err != nil || !ok {
+		return nil
+	}
+	at := time.Now()
+	if sum, err := st.GetScanSummary(ctx, id); err == nil {
+		if t, err := time.Parse(time.RFC3339, sum.StartedAt); err == nil {
+			at = t
+		}
+	}
+	var eco []string
+	win, mac := false, false
+	if sess, err := st.AuditSessions(ctx, id); err == nil {
+		for _, a := range sess {
+			if a.Ecosystem != "" {
+				eco = append(eco, a.Ecosystem)
+			}
+			win = win || a.OSFamily == "windows"
+			mac = mac || a.OSFamily == "macos" || a.OSFamily == "darwin"
+		}
+	}
+	return feeds.Assess(snap, at, eco, win, mac)
 }

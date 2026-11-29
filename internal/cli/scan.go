@@ -18,6 +18,7 @@ import (
 	"babylon/internal/orchestrator"
 	"babylon/internal/policy"
 	"babylon/internal/scan"
+	"babylon/internal/report"
 	"babylon/internal/store"
 )
 
@@ -236,6 +237,9 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 	// A failed login must be as visible as a finding: "no findings" from a host that was never
 	// audited is not "secure" (Nessus plugin 19506 reports the same thing).
 	writeAuditWarnings(w, context.WithoutCancel(ctx), st, id)
+	for _, d := range report.DataWarnings(context.WithoutCancel(ctx), st, id) {
+		fmt.Fprintf(w, "  WARNING: %s\n           Run babylon update-feeds and scan again; an empty result here does not mean the host is clean.\n", d.Message)
+	}
 	bg := context.WithoutCancel(ctx)
 	live, _ := st.LiveHosts(bg, id)
 	rows, _ := st.ListServices(bg, id)

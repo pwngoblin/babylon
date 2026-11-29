@@ -159,7 +159,7 @@ Goal: scan machines whose flaws are publicly documented, let Babylon find what i
 ### V1 result (2026-11-29)
 Rocky 8 vs its own `dnf` oracle: 37/37 with a fresh feed, 36/37 with a 5-day-old one. Details in STATUS.md. Defects found, now work items:
 - **D1 (trust, small):** the CLI scan summary must say when a credentialed login failed, as loudly as the report does (Nessus plugin 19506 parity). Do first.
-- **D2 (validity, G4), partly done 2026-11-29:** Feeds page, STALE marker and heartbeat built. Still open: the scan report and CLI summary must warn when the data a scan used was stale. D1 (failed-login warning) is done.
+- **D2 (validity, G4), partly done 2026-11-29:** Feeds page, STALE marker and heartbeat built. Done later the same day: scan reports and the CLI summary warn on stale or missing feed data (snapshot per scan). D1 (failed-login warning) is done.
 - **D2 original text:** the report and the CLI summary must show feed age and warn when a feed relevant to the scan is older than a threshold; a stale feed currently looks identical to "no vulnerabilities". Raises the priority of the G4 feed-health item.
 - **D3 (usability):** group package findings by source package so `python3`, `python3-libs` and `platform-python` are one root cause.
 - **D4 (lab only):** give each lab SSH host a distinct address so identical CVEs on two lab hosts stay separate findings (Linux can use 127.0.0.x; macOS needs `ifconfig lo0 alias`).

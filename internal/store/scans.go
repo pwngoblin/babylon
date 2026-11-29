@@ -296,3 +296,47 @@ func (s *Store) SetScanStages(ctx context.Context, id int64, stages []string) er
 		return err
 	})
 }
+
+// FeedSnap is one feed as it stood when a scan started.
+type FeedSnap struct {
+	Name      string `json:"name"`
+	Records   int    `json:"records"`
+	FetchedAt string `json:"fetched_at"`
+}
+
+// SnapshotFeeds records which feeds (and how old) a scan is about to use, so a report can say later whether
+// its data was stale and a scan can be explained months afterwards.
+func (s *Store) SnapshotFeeds(ctx context.Context, id int64) error {
+	fs, err := s.ListFeeds(ctx)
+	if err != nil {
+		return err
+	}
+	snap := make([]FeedSnap, 0, len(fs))
+	for _, f := range fs {
+		snap = append(snap, FeedSnap{Name: f.Name, Records: f.Count, FetchedAt: f.FetchedAt})
+	}
+	b, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	return s.W.Do(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE scan SET feed_versions_json=? WHERE id=?`, string(b), id)
+		return err
+	})
+}
+
+// ScanFeeds returns the snapshot taken at scan start; ok=false for scans that predate snapshots.
+func (s *Store) ScanFeeds(ctx context.Context, id int64) ([]FeedSnap, bool, error) {
+	var raw sql.NullString
+	if err := s.DB.QueryRowContext(ctx, `SELECT feed_versions_json FROM scan WHERE id=?`, id).Scan(&raw); err != nil {
+		return nil, false, err
+	}
+	if strings.TrimSpace(raw.String) == "" {
+		return nil, false, nil
+	}
+	var out []FeedSnap
+	if err := json.Unmarshal([]byte(raw.String), &out); err != nil {
+		return nil, false, nil
+	}
+	return out, true, nil
+}

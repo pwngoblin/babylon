@@ -264,6 +264,7 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 		names[i] = st.Name
 	}
 	_ = a.St.SetScanStages(ctx, id, names)
+	_ = a.St.SnapshotFeeds(ctx, id)
 	orch, err := orchestrator.New(a.St, stages, orchestrator.Config{
 		Classes: map[string]int{scan.ClassNmap: workers, scan.ClassNuclei: nworkers, scan.ClassNative: 4},
 		DataDir: a.Home,

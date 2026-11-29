@@ -367,3 +367,40 @@ func TestCheckDeclaredCWEWithoutACVEReachesTheReport(t *testing.T) {
 	}
 	t.Fatal("finding missing")
 }
+
+func TestReportWarnsWhenFeedsWereStaleAtScanStart(t *testing.T) {
+	st, id := seed(t)
+	ctx := context.Background()
+	old := time.Now().Add(-10 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	st.SetFeed(ctx, store.FeedInfo{Name: "kev", FetchedAt: old, Count: 1})
+	st.SetFeed(ctx, store.FeedInfo{Name: "nvd", FetchedAt: time.Now().UTC().Format(time.RFC3339), Count: 1})
+	if err := st.SnapshotFeeds(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.DataWarnings) != 1 || r.DataWarnings[0].Feed != "kev" {
+		t.Fatalf("warnings=%+v", r.DataWarnings)
+	}
+	var md, html bytes.Buffer
+	WriteMarkdown(&md, r)
+	WriteHTML(&html, r)
+	if !strings.Contains(md.String(), "Data warning") || !strings.Contains(html.String(), "Data warning") {
+		t.Fatal("warning missing from markdown or html")
+	}
+	// The snapshot is frozen: refreshing the feed afterwards must not rewrite history.
+	st.SetFeed(ctx, store.FeedInfo{Name: "kev", FetchedAt: time.Now().UTC().Format(time.RFC3339), Count: 2})
+	if r2, _ := Build(ctx, st, id, "normal"); len(r2.DataWarnings) != 1 {
+		t.Fatal("snapshot must not change after the feed is updated")
+	}
+}
+
+func TestReportWithoutSnapshotMakesNoFreshnessClaim(t *testing.T) {
+	st, id := seed(t)
+	r, _ := Build(context.Background(), st, id, "normal")
+	if len(r.DataWarnings) != 0 {
+		t.Fatalf("old scans have no snapshot, got %+v", r.DataWarnings)
+	}
+}
