@@ -83,7 +83,7 @@ Always denied: DoS, destructive, intrusive NSE/Nuclei categories. Default-creden
 - **Precision**: ≥ 90% of Confirmed/Firm High/Critical are true positives; tentative findings are labeled and counted separately.
 - **Safety**: zero lab-target crashes under Basic and credentialed; safety-invariant test passes in CI.
 - **Scale**: 500-host Basic scan completes in bounded memory and resumes after kill.
-- **Time to first report** ≤ 15 min from clean install (NVD ingest dominates).
+- **Time to first report** ≤ 15 min from clean install with an NVD API key (`NVD_API_KEY`); about 30 min without one (NVD ingest dominates).
 - **Offline**: full scan with the network disabled after update.
 - **Report quality**: a non-technical reader names the top 5 actions from page 1.
 
@@ -99,8 +99,8 @@ Always denied: DoS, destructive, intrusive NSE/Nuclei categories. Default-creden
 | D6 | Confidence tiers (confirmed/firm/tentative); version-only matches are tentative and reported separately |
 | D7 | Nmap may use sudo; connect-scan fallback with coverage warning |
 | D8 | Scale 500+: jobs/chunking/resume/pools/single-writer in MVP; remote agents later |
-| D9 | Credentialed: Linux/macOS via SSH, Windows via WinRM; no sudo on targets by default (optional allowlisted sudo per tag) |
-| D10 | Credentials: age-encrypted file / keychain / ssh-agent, mapped by CIDR/tag |
+| D9 | Credentialed: Linux/macOS via SSH, Windows via WinRM; no sudo on targets by default. Opt-in `--ssh-sudo` (planned, plan.md G6): `sudo -n` only for the fixed read-only commands that need root, so rules are not left "unknown" |
+| D10 | Credentials (revised 2026-11-29): per-scan env var or key file, never stored; no encrypted credential store; credentialed scans are not schedulable; credentials are never entered in the web UI |
 | D11 | Priority: KEV → EPSS → CVSS → exploit-exists → asset criticality |
 | D12 | Asset criticality via tag/CSV import, default medium, in MVP |
 | D13 | Public-range guard on by default |

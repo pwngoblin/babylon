@@ -10,9 +10,9 @@ Rule for every item: non-destructive by default, opt-in flags for anything intru
 2. **Active Directory.** True anonymous (null) SMB sessions (the SMB library only supports guest logins), LDAP signing and AD hardening need credentials. (SMB guest access and share listing are built.)
 3. **More integrations.** Email, SARIF export, Jira/GitHub issues; `.nessus` import (export and webhook are built).
 4. **Credentialed breadth** (plan track T4): collect device configs over SSH, Juniper/Fortinet/Palo Alto rule sets (a Cisco IOS file audit is built), per-engine database credentials, SQL Server/Oracle/MongoDB. (PostgreSQL and MySQL/MariaDB audits are built.)
-5. **Proof and scale** (plan track T5): synthetic 5,000-host scale test, real-host matrix (Windows, Rocky, macOS over SSH, home LAN).
+5. **Proof and scale** (plan track T5): real-host matrix (Windows, Rocky, macOS over SSH, home LAN) and engine-level scale. (The synthetic 5,000-host store/report test is built.)
 6. **Distro-aware banner matching.** Fewer tentative guesses on backported banners without credentials.
-7. **Device identification and a home-network mode.** Name the device (router, camera, NAS), UPnP/ONVIF/RTSP checks, plain-language report. Needs discussion first.
+7. **Device identification.** Name the device (router, camera, NAS) from service and banner evidence, and use it to gate checks. UPnP/ONVIF/RTSP checks only as read-only infrastructure probes. (The plain-language home mode is dropped.)
 8. **More native checks.** IKE aggressive mode, RabbitMQ/AMQP, Cassandra, DNS zone transfer, printers (JetDirect/IPP).
 9. **macOS audit: Homebrew packages.** Match installed Homebrew formulae against advisory data (no OSV ecosystem exists; needs a CPE-style match with a confidence tier).
 10. **Feed health and database backup.** `doctor` warns when feeds are stale; record feed versions in each scan; one command to back up or move `~/.babylon`.
@@ -27,4 +27,8 @@ Rule for every item: non-destructive by default, opt-in flags for anything intru
 ## Not planned (decided)
 - Web-app scanning (DAST): lives in another project.
 - Exploitation, brute forcing by default, denial-of-service checks, any use of Greenbone or Tenable content.
-- Dropped for now: remote agents, scale proof, parser fuzzing, per-control compliance report, credentials in the UI, better service identification (beyond the lab-driven fixes).
+- Dropped for now: remote agents, parser fuzzing, better service identification (beyond the lab-driven fixes).
+- Restored and built after this list was written: scale proof (synthetic harness), per-control compliance report.
+- Credentials in the web UI: refused on purpose (secrets in a browser session). Credentials stay env-var per scan, never stored (decided 2026-11-29, see plan.md).
+- Python/Lua or any external plugin code: excluded; extension is YAML-only.
+- Plain-language home-network mode: dropped (not a Nessus feature). Device identification stays, as Nessus does OS/device fingerprinting.
