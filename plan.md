@@ -66,7 +66,7 @@ Unchanged from PLAN T5: real Windows, RHEL/Rocky and macOS hosts, a Nuclei versi
 | Nothing is done until measured on lab or real host | PLAN rule 1 | each track has an exit test; unverified platforms are labelled mock-tested |
 | Credentials from env, never stored | memory | untouched |
 | Fingerprint stability | ARCHITECTURE 6.7 | G1 merges at report layer; golden test pins fingerprints |
-| Keep STATUS.md updated; do not commit or push unless asked | memory | will update STATUS/CHANGELOG as work lands; no commits without a request |
+| Keep STATUS.md updated; commit tested chunks often, never push unless asked | memory | STATUS/CHANGELOG updated as work lands; local commits after each tested chunk |
 | Skipped roadmap items stay dropped unless asked | memory | no item from "Not planned" is revived; the guide's "Python/Lua plugins" is addressed in section 4, not built |
 
 ### G6. Opt-in allowlisted sudo for credentialed audits
