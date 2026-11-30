@@ -45,6 +45,7 @@ type App struct {
 	// DB holds database credentials (PostgreSQL, MySQL/MariaDB), same rules: memory only.
 	DB       *dbaudit.Creds
 	HostKeys audit.HostKeyPolicy
+	SSHSudo  bool
 }
 
 // Open opens (creating if needed) the data directory and database.
@@ -223,7 +224,7 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 			return out, fmt.Errorf("scan %d is a credentialed scan: supply the credentials again (--ssh-user, --winrm-user or --db-user, with passwords from the environment); they are never stored", id)
 		}
 		if a.SSH != nil {
-			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys}
+			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo}
 		}
 		if a.DB != nil {
 			sopt.DBAudit = &scan.DBAuditConfig{Creds: *a.DB}

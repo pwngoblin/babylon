@@ -28,6 +28,8 @@ const (
 type AuditConfig struct {
 	Creds    audit.Creds
 	HostKeys audit.HostKeyPolicy
+	// Sudo (opt-in) lets the collector run a fixed set of read-only commands through `sudo -n`.
+	Sudo bool
 	// Connect opens a session to a host; nil uses SSH. Tests inject a fake.
 	Connect func(ctx context.Context, host string) (audit.Runner, func(), error)
 }
@@ -39,6 +41,9 @@ func (c *AuditConfig) connect(ctx context.Context, host string) (audit.Runner, f
 	s, err := audit.Dial(ctx, host, c.Creds, c.HostKeys)
 	if err != nil {
 		return nil, nil, err
+	}
+	if c.Sudo {
+		return &audit.SudoRunner{Inner: s}, func() { s.Close() }, nil
 	}
 	return s, func() { s.Close() }, nil
 }

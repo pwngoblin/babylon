@@ -33,7 +33,7 @@ type Report struct {
 	// DataWarnings lists feeds that were stale or missing when the scan started: a stale feed looks exactly like
 	// "no vulnerabilities", so it is reported as loudly as a failed login.
 	DataWarnings []feeds.Freshness `json:"data_warnings,omitempty"`
-	Triaged       []Triaged `json:"triaged,omitempty"`
+	Triaged      []Triaged         `json:"triaged,omitempty"`
 	// Compliance is set by AttachCompliance when a framework was requested.
 	Compliance *compliance.Report `json:"compliance,omitempty"`
 }

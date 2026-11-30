@@ -117,6 +117,9 @@ Each scan now stores a snapshot of the feeds it started with (`scan.feed_version
 ## D3: package findings grouped by source package (2026-11-30)
 Package findings now carry the source package (`Package.SrcName`, e.g. `python3`) as their product, so RPM advisories listing `platform-python`, `python3-libs` and `python3-rpm` form one root-cause group. Fingerprints still use the advisory's package name, so triage and history are unchanged (test checks both). Not yet seen on the live Rocky lab host.
 
+## G6: opt-in sudo for credentialed audits (2026-11-30)
+`--ssh-sudo` (default off) lets the collector run five fixed commands (`sshd -T`, `ufw status`, `iptables -S`, `nft list ruleset`, `ss -tulpn`) as `sudo -n <same command>`, falling back to the plain command when sudo gives nothing. The elevated strings are a closed table (`sudoForms`); the SSH session only accepts the plain allowlist plus that table, and tests assert the exact set and that nothing else is prefixed. Needs passwordless sudo for the audit user; it never sends a password to sudo. Unit-tested only: **not yet run on the lab Ubuntu container** (exit test: SSH rules go from unknown to pass/fail with a non-root login).
+
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.
 - No Greenbone/OpenVAS or Tenable content. Non-destructive checks only. Credentials come from env vars per scan and are never stored.
