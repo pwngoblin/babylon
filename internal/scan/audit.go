@@ -307,10 +307,20 @@ func packageFindings(ctx context.Context, st *store.Store, addr string, vulns []
 			Confidence:  model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:" + v.Advisory,
 			Evidence: fmt.Sprintf("Installed %s %s (packages: %s)\nFixed in %s per %s (%s)\nVersion comparison used %s rules, so distribution backports are honoured.",
 				v.SrcName, v.Installed, strings.Join(bins, ", "), v.Fixed, v.Advisory, v.Ecosystem, v.Scheme),
-			Product: v.SrcName, Version: v.Installed,
+			Product: rootPackage(v), Version: v.Installed,
 		})
 	}
 	return out
+}
+
+// rootPackage names the package a finding is grouped under. RPM advisories list binary names (platform-python,
+// python3-libs) while the fix is one source package (python3); grouping by the source name makes them one
+// root cause. Identity (the fingerprint) keeps the advisory's own name, so triage decisions are unaffected.
+func rootPackage(v audit.PkgVuln) string {
+	if v.Package.SrcName != "" {
+		return v.Package.SrcName
+	}
+	return v.SrcName
 }
 
 func ruleFinding(addr string, r audit.Rule, res audit.Result) model.Finding {

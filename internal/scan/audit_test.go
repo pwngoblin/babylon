@@ -223,3 +223,28 @@ func TestAuditSupersedesFirmGuessOnlyWhenPackageMatches(t *testing.T) {
 		t.Error("a guess for the installed package's own version must be superseded by the audit")
 	}
 }
+
+func TestPackageFindingsGroupBySourcePackage(t *testing.T) {
+	st, _ := cpeStore(t)
+	mk := func(advisoryName, bin string) audit.PkgVuln {
+		return audit.PkgVuln{
+			Package: audit.Package{Name: bin, SrcName: "python3"}, SrcName: advisoryName, Installed: "3.6.8-1",
+			Advisory: "RLSA-1", CVE: "CVE-2024-0100", Fixed: "3.6.8-2", Scheme: "rpm", Ecosystem: "Rocky Linux:8",
+		}
+	}
+	fs := packageFindings(context.Background(), st, "10.0.0.9", []audit.PkgVuln{mk("platform-python", "platform-python"), mk("python3-libs", "python3-libs")})
+	if len(fs) != 2 {
+		t.Fatalf("want 2 findings (identity keeps the advisory name), got %d", len(fs))
+	}
+	if fs[0].Fingerprint == fs[1].Fingerprint {
+		t.Fatal("fingerprints must stay distinct")
+	}
+	for _, f := range fs {
+		if f.Product != "python3" {
+			t.Fatalf("root package = %q, want python3", f.Product)
+		}
+	}
+	if got := rootPackage(audit.PkgVuln{SrcName: "openssl"}); got != "openssl" {
+		t.Fatalf("fallback = %q", got)
+	}
+}

@@ -1,6 +1,6 @@
 # Roadmap status (resume file)
 
-Last updated: 2026-11-23. Latest release **v0.1.1** (github.com/pwngoblin/babylon/releases/tag/v0.1.1). Everything below is committed on `main`. Milestones 01-04 (feeds and matcher, credentialed audits, UDP/native checks/speed, HTML/PDF reports) are all done; their spec files were removed and the outcomes are in the history section. The forward-looking plan is in [ROADMAP.md](ROADMAP.md).
+Last updated: 2026-11-30. Latest release **v0.1.1** (github.com/pwngoblin/babylon/releases/tag/v0.1.1). Everything below is committed on `main`. Milestones 01-04 (feeds and matcher, credentialed audits, UDP/native checks/speed, HTML/PDF reports) are all done; their spec files were removed and the outcomes are in the history section. The forward-looking plan is in [ROADMAP.md](ROADMAP.md).
 
 ## At a glance
 
@@ -113,6 +113,9 @@ Feed code moved from `internal/cli` to `internal/feeds` (CLI and web share `feed
 
 ## D2: stale-feed warnings in scans (2026-11-29)
 Each scan now stores a snapshot of the feeds it started with (`scan.feed_versions_json`, name, records, fetch time). `feeds.Assess` compares it with the freshness limits and reports `data_warnings` in JSON, a "Data warning" banner in Markdown and HTML, and a WARNING line in the CLI summary. Only feeds the scan depended on are judged: kev and nvd always, `osv:<distro>` for audited distros, msrc for Windows, apple for macOS; Nuclei templates, Exploit-DB and Metasploit are not. A missing kev, nvd or audited-distro feed is a warning too. Scans from before this change have no snapshot and make no freshness claim. The snapshot is frozen, so refreshing a feed later does not rewrite an old report. Tested (unit and report tests); not yet seen in a live scan. On this machine kev, epss and nvd are 6 days old, so the next scan will show the kev warning.
+
+## D3: package findings grouped by source package (2026-11-30)
+Package findings now carry the source package (`Package.SrcName`, e.g. `python3`) as their product, so RPM advisories listing `platform-python`, `python3-libs` and `python3-rpm` form one root-cause group. Fingerprints still use the advisory's package name, so triage and history are unchanged (test checks both). Not yet seen on the live Rocky lab host.
 
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.
