@@ -70,7 +70,7 @@ Unchanged from PLAN T5: real Windows, RHEL/Rocky and macOS hosts, a Nuclei versi
 | Skipped roadmap items stay dropped unless asked | memory | no item from "Not planned" is revived; the guide's "Python/Lua plugins" is addressed in section 4, not built |
 
 ### G6. Opt-in allowlisted sudo for credentialed audits
-> **G6 built 2026-11-30** (`internal/audit/sudo.go`, `--ssh-sudo`); unit-tested with a fake host. Open: the lab exit test on the Ubuntu container (needs Docker running and passwordless sudo for the audit user).
+> **G6 built 2026-11-30** (`internal/audit/sudo.go`, `--ssh-sudo`); unit-tested with a fake host. Lab check done (one rule unknown to pass; see STATUS). Firewall path not lab-verified (container has no firewall tool).
 Today `sshd -T`, firewall state, `ss -p` and similar need root, so those rules come back "unknown" and real misconfigurations go unreported (validity). `--ssh-sudo` (default off) runs `sudo -n` only for the specific fixed read-only commands that need it, never arbitrary input. Test: a table asserting exactly which commands may be prefixed, and that nothing else can be. Exit: on the lab Ubuntu container the SSH rules go from unknown to pass/fail with a non-root login.
 
 ## 4. Conflict register (decided 2026-11-29)
