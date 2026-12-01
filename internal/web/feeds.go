@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,9 +12,6 @@ import (
 )
 
 const maxFeedLog = 300
-
-// feedRunFunc is feeds.Run; tests replace it.
-type feedRunFunc func(ctx context.Context, out io.Writer, o feeds.Options) error
 
 // feedJob runs at most one feed update at a time and keeps its progress lines for the UI.
 type feedJob struct {

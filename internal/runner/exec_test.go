@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -39,10 +40,13 @@ func TestNonZeroExit(t *testing.T) {
 func TestTimeoutKillsProcessGroup(t *testing.T) {
 	start := time.Now()
 	// The shell spawns a child sleeper; both must die.
-	_, err := Run(context.Background(), Spec{
-		Tool: "sh", Args: []string{"-c", "sleep 30 & sleep 30; wait"},
-		Timeout: 200 * time.Millisecond, Grace: 200 * time.Millisecond,
-	})
+	spec := Spec{Tool: "sh", Args: []string{"-c", "sleep 30 & sleep 30; wait"}, Timeout: 200 * time.Millisecond, Grace: 200 * time.Millisecond}
+	if runtime.GOOS == "windows" {
+		// `sh` on a Windows runner is an MSYS shell whose children are not in the Windows process tree, so it
+		// cannot show what taskkill /T does. Use native tools: cmd starts ping, and the tree must die.
+		spec.Tool, spec.Args = "cmd", []string{"/c", "ping -n 30 127.0.0.1 >nul & ping -n 30 127.0.0.1 >nul"}
+	}
+	_, err := Run(context.Background(), spec)
 	if !errors.Is(err, berr.ErrTimeout) {
 		t.Fatalf("want ErrTimeout, got %v", err)
 	}
