@@ -3,7 +3,7 @@
 // A local service that can launch network scans must not be drivable by
 // arbitrary websites open in the user's browser. Defences, in layers:
 //   - binds to loopback only;
-//   - a random per-run access token, exchanged once for an HttpOnly,
+//   - a random per-run access token that can be exchanged exactly once for a separate random session id in an HttpOnly,
 //     SameSite=Strict cookie (the token is then removed from the URL);
 //   - Host header allowlist (blocks DNS rebinding);
 //   - state-changing requests need a custom header (cross-origin pages cannot
@@ -26,6 +26,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"babylon/internal/app"
@@ -43,12 +44,15 @@ const (
 
 // Server is the HTTP handler set.
 type Server struct {
-	app     *app.App
-	token   string
-	hosts   map[string]bool
-	mgr     *manager
-	version string
-	static  http.Handler
+	app       *app.App
+	token     string // bootstrap token from the printed URL; valid for one exchange only
+	mu        sync.Mutex
+	tokenUsed bool
+	sessions  map[string]time.Time // session id -> expiry; the cookie never carries the bootstrap token
+	hosts     map[string]bool
+	mgr       *manager
+	version   string
+	static    http.Handler
 	// feedJob runs the one allowed feed update; feedRun is feeds.Run, replaced in tests.
 	feedJob *feedJob
 	feedRun func(ctx context.Context, out io.Writer, o feeds.Options) error
@@ -85,7 +89,7 @@ func New(a *app.App, token, listen, version string, maxConcurrent int) (*Server,
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{app: a, token: token, hosts: hosts, version: version, mgr: newManager(a, maxConcurrent), static: http.FileServer(http.FS(sub)), feedJob: &feedJob{}}
+	s := &Server{app: a, token: token, sessions: map[string]time.Time{}, hosts: hosts, version: version, mgr: newManager(a, maxConcurrent), static: http.FileServer(http.FS(sub)), feedJob: &feedJob{}}
 	s.feedRun = func(ctx context.Context, out io.Writer, o feeds.Options) error { return feeds.Run(ctx, out, o, nil) }
 	// A feed update holds a long database write; scans (manual or scheduled) wait for it instead of failing with a busy database.
 	s.mgr.blocked = func() string {
@@ -168,20 +172,79 @@ func (s *Server) protect(next http.Handler) http.Handler {
 	})
 }
 
+// sessionTTL bounds how long a signed-in browser stays valid, enforced here and not only by the cookie.
+const sessionTTL = 24 * time.Hour
+
 func (s *Server) authed(r *http.Request) bool {
 	c, err := r.Cookie(cookieName)
-	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.token)) == 1
+	if err != nil || c.Value == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	exp, ok := s.sessions[c.Value]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(s.sessions, c.Value)
+		return false
+	}
+	return true
+}
+
+// newSession mints a session id and remembers it; expired sessions are dropped on the way.
+func (s *Server) newSession() (string, error) {
+	id, err := NewToken()
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	for k, exp := range s.sessions {
+		if now.After(exp) {
+			delete(s.sessions, k)
+		}
+	}
+	s.sessions[id] = now.Add(sessionTTL)
+	return id, nil
+}
+
+// consumeToken checks the bootstrap token and burns it: the printed URL (which sits in terminal scrollback and
+// shell history) cannot sign anyone in a second time.
+func (s *Server) consumeToken(t string) (ok, alreadyUsed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
+		return false, false
+	}
+	if s.tokenUsed {
+		return false, true
+	}
+	s.tokenUsed = true
+	return true, false
 }
 
 // index serves the SPA, and exchanges ?token= for the session cookie.
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	if t := r.URL.Query().Get("token"); t != "" && r.URL.Path == "/" {
-		if subtle.ConstantTimeCompare([]byte(t), []byte(s.token)) != 1 {
+		ok, used := s.consumeToken(t)
+		if used {
+			http.Error(w, "this sign-in link was already used. If this browser is already signed in, open the address without ?token=. Otherwise restart `babylon serve` for a new link.", http.StatusForbidden)
+			return
+		}
+		if !ok {
 			http.Error(w, "invalid token", http.StatusForbidden)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.token, Path: "/", HttpOnly: true,
-			SameSite: http.SameSiteStrictMode, Expires: time.Now().Add(24 * time.Hour)})
+		sid, err := s.newSession()
+		if err != nil {
+			http.Error(w, "cannot create a session", http.StatusInternalServerError)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: sid, Path: "/", HttpOnly: true,
+			SameSite: http.SameSiteStrictMode, Expires: time.Now().Add(sessionTTL)})
 		http.Redirect(w, r, "/", http.StatusSeeOther) // drop the token from the URL
 		return
 	}

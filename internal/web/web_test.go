@@ -24,7 +24,8 @@ type harness struct {
 	app   *app.App
 	srv   *Server
 	h     http.Handler
-	token string
+	token string // the bootstrap token printed in the sign-in URL
+	sess  string // a valid session id, what the browser cookie carries
 }
 
 func newHarness(t *testing.T) *harness {
@@ -39,7 +40,11 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Shutdown(); a.Close() })
-	return &harness{t: t, app: a, srv: s, h: s.Handler(), token: tok}
+	sess, err := s.newSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &harness{t: t, app: a, srv: s, h: s.Handler(), token: tok, sess: sess}
 }
 
 type opt func(*http.Request)
@@ -52,7 +57,7 @@ func (hn *harness) do(method, path, body string, opts ...opt) *httptest.Response
 	hn.t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = listen
-	req.Header.Set("Cookie", cookieName+"="+hn.token)
+	req.Header.Set("Cookie", cookieName+"="+hn.sess)
 	if method != "GET" {
 		req.Header.Set(csrfHeader, "1")
 		req.Header.Set("Content-Type", "application/json")
@@ -92,11 +97,33 @@ func TestAuthenticationAndTokenExchange(t *testing.T) {
 			ck = c
 		}
 	}
-	if ck == nil || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Value != h.token {
+	if ck == nil || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Value == h.token || len(ck.Value) < 32 {
 		t.Fatalf("session cookie wrong: %+v", ck)
+	}
+	// The cookie carries a session id, never the bootstrap token, and the session it names works.
+	if rr := h.do("GET", "/api/scans", "", withHeader("Cookie", cookieName+"="+ck.Value)); rr.Code != 200 {
+		t.Fatalf("minted session rejected: %d", rr.Code)
+	}
+	// The bootstrap token is single use: replaying the printed URL signs nobody in.
+	if rr := h.do("GET", "/?token="+h.token, "", noCookie()); rr.Code != 403 || !strings.Contains(rr.Body.String(), "already used") {
+		t.Fatalf("replayed token = %d %q", rr.Code, rr.Body.String())
+	}
+	// The token itself is not a session.
+	if rr := h.do("GET", "/api/scans", "", withHeader("Cookie", cookieName+"="+h.token)); rr.Code != 401 {
+		t.Fatalf("bootstrap token accepted as a session: %d", rr.Code)
 	}
 	if rr := h.do("GET", "/", ""); rr.Code != 200 || !strings.Contains(rr.Body.String(), "<title>Babylon</title>") {
 		t.Fatalf("index when signed in = %d", rr.Code)
+	}
+}
+
+func TestSessionsExpireServerSide(t *testing.T) {
+	h := newHarness(t)
+	h.srv.mu.Lock()
+	h.srv.sessions[h.sess] = time.Now().Add(-time.Second)
+	h.srv.mu.Unlock()
+	if rr := h.do("GET", "/api/scans", ""); rr.Code != 401 {
+		t.Fatalf("expired session accepted: %d", rr.Code)
 	}
 }
 
@@ -120,7 +147,7 @@ func TestCSRFProtection(t *testing.T) {
 	// A cross-site form/fetch cannot add a custom header: refused.
 	req := httptest.NewRequest("POST", "/api/scans", strings.NewReader(body))
 	req.Host = listen
-	req.Header.Set("Cookie", cookieName+"="+h.token)
+	req.Header.Set("Cookie", cookieName+"="+h.sess)
 	rr := httptest.NewRecorder()
 	h.h.ServeHTTP(rr, req)
 	if rr.Code != 403 {
@@ -370,7 +397,8 @@ func TestConcurrentScanLimit(t *testing.T) {
 	a, _ := app.Open(t.TempDir())
 	tok, _ := NewToken()
 	s, _ := New(a, tok, listen, "t", 1) // limit = 1
-	hn := &harness{t: t, app: a, srv: s, h: s.Handler(), token: tok}
+	sess, _ := s.newSession()
+	hn := &harness{t: t, app: a, srv: s, h: s.Handler(), token: tok, sess: sess}
 	t.Cleanup(func() { s.Shutdown(); a.Close() })
 
 	if rr := hn.do("POST", "/api/scans", `{"template":"host_discovery","targets":["10.0.0.1"]}`); rr.Code != 201 {
