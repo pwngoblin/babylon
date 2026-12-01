@@ -1,0 +1,75 @@
+# Example user audit rules. Copy to ~/.babylon/audits/ to use them.
+# A rule states the COMPLIANT condition; a host that does not meet it fails.
+# Rules read only facts the credentialed audit already collected. Unknown is never a pass.
+schema: 1
+rules:
+  - id: ORG-SSH-001
+    title: SSH allows too many authentication attempts
+    severity: low
+    synopsis: MaxAuthTries above 4 makes online password guessing easier.
+    remediation: Set "MaxAuthTries 4" in /etc/ssh/sshd_config and reload sshd.
+    controls: ["NIST-800-53:AC-7"]
+    kind: config
+    source: sshd
+    key: maxauthtries
+    op: le
+    value: "4"
+    tests:
+      - {name: strict, expect: pass, facts: {sshd: {maxauthtries: ["3"]}}}
+      - {name: default, expect: fail, facts: {sshd: {maxauthtries: ["6"]}}}
+      - {name: no sshd data, expect: unknown, facts: {os: ubuntu}}
+
+  - id: ORG-SSH-002
+    title: SSH offers a legacy cipher
+    severity: medium
+    synopsis: 3des-cbc is still offered by sshd.
+    remediation: Remove 3des-cbc from the Ciphers directive.
+    kind: config
+    source: sshd
+    key: ciphers
+    op: not_contains
+    value: 3des-cbc
+    tests:
+      - {name: modern, expect: pass, facts: {sshd: {ciphers: ["aes256-gcm@openssh.com,chacha20-poly1305@openssh.com"]}}}
+      - {name: legacy, expect: fail, facts: {sshd: {ciphers: ["aes128-ctr,3des-cbc"]}}}
+
+  - id: ORG-PW-001
+    title: Passwords may live too long
+    severity: low
+    synopsis: PASS_MAX_DAYS is larger than 365.
+    remediation: Set PASS_MAX_DAYS to 365 or less in /etc/login.defs.
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: login_defs
+    key: PASS_MAX_DAYS
+    op: le
+    value: "365"
+    tests:
+      - {name: ok, expect: pass, facts: {login_defs: {PASS_MAX_DAYS: "90"}}}
+      - {name: never expires, expect: fail, facts: {login_defs: {PASS_MAX_DAYS: "99999"}}}
+
+  - id: ORG-PKG-001
+    title: Internal agent older than 2.4.1
+    severity: high
+    synopsis: acme-agent before 2.4.1 has a known internal advisory.
+    remediation: Upgrade acme-agent to 2.4.1 or later.
+    kind: package
+    package: acme-agent
+    fixed: "2.4.1"
+    scheme: deb
+    tests:
+      - {name: patched, expect: pass, facts: {os: ubuntu, packages: [{name: acme-agent, version: 2.4.1}, {name: bash, version: "5.1"}]}}
+      - {name: old, expect: fail, facts: {os: ubuntu, packages: [{name: acme-agent, version: 2.3.9}]}}
+      - {name: absent, expect: pass, facts: {os: ubuntu, packages: [{name: bash, version: "5.1"}]}}
+
+  - id: ORG-PKG-002
+    title: telnet client installed
+    severity: low
+    synopsis: The telnet package is not allowed on servers.
+    remediation: Remove the telnet package.
+    kind: package
+    package: telnet
+    forbidden: true
+    tests:
+      - {name: clean, expect: pass, facts: {os: ubuntu, packages: [{name: bash, version: "5.1"}]}}
+      - {name: installed, expect: fail, facts: {os: ubuntu, packages: [{name: telnet, version: "0.17"}]}}

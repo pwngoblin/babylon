@@ -77,6 +77,7 @@ async function route() {
     else if (parts[0] === 'trends') { setNav('trends'); await trendsView(); }
     else if (parts[0] === 'triage') { setNav('triage'); await triageView(); }
     else if (parts[0] === 'schedules') { setNav('schedules'); await schedulesView(); }
+    else if (parts[0] === 'feeds') { setNav('feeds'); await feedsView(); }
     else if (parts[0] === 'status') { setNav('status'); await statusView(); }
     else if (parts[0] === 'scan' && parts[1]) { setNav('scans'); await scanView(+parts[1], parts[2] || 'overview'); }
     else if (parts[0] === 'compare' && parts[1] && parts[2]) { setNav('scans'); await compareView(+parts[1], +parts[2]); }
@@ -305,6 +306,45 @@ async function newScanView() {
 }
 
 // ---------- scan detail ----------
+// Relative duration of each stage in a typical scan. Only used to turn per-stage job
+// counts into one overall percentage and a rough time estimate.
+const STAGE_WEIGHT = { sweep: 4, portscan: 35, udpscan: 15, 'nuclei-detect': 6, 'nuclei-scan': 30, cpematch: 3, native: 8, audit: 20, winaudit: 20, dbaudit: 10 };
+const STAGE_LABEL = { sweep: 'Finding live hosts', portscan: 'Scanning ports and identifying services', udpscan: 'Scanning UDP ports', 'nuclei-detect': 'Detecting web technologies', 'nuclei-scan': 'Running vulnerability templates', cpematch: 'Matching versions to CVEs', native: 'Running built-in checks', audit: 'Auditing over SSH', winaudit: 'Auditing over WinRM', dbaudit: 'Auditing databases' };
+
+// Overall progress: weighted share of finished work across the stages this scan runs.
+function progressInfo(s, jobs) {
+  const names = (s.Stages && s.Stages.length) ? s.Stages : [...new Set(jobs.map(j => j.Stage))];
+  const by = {};
+  for (const j of jobs) { const k = by[j.Stage] || (by[j.Stage] = { done: 0, total: 0 }); k.total++; if (['done', 'skipped', 'failed'].includes(j.State)) k.done++; }
+  let lastWithJobs = -1;
+  names.forEach((n, i) => { if (by[n]) lastWithJobs = i; });
+  let total = 0, done = 0, current = null;
+  names.forEach((n, i) => {
+    const w = STAGE_WEIGHT[n] || 10; total += w;
+    const k = by[n];
+    if (k) { const f = k.total ? k.done / k.total : 1; done += w * f; if (f < 1 && !current) current = n; }
+    else if (i < lastWithJobs) done += w; // planned no jobs (nothing to do) and a later stage already started
+    else if (!current) current = n;       // not started yet
+  });
+  const frac = total ? Math.min(1, done / total) : 0;
+  const started = s.StartedAt ? new Date(s.StartedAt).getTime() : NaN;
+  const elapsed = isNaN(started) ? null : Math.max(0, (Date.now() - started) / 1000);
+  // Remaining time scales elapsed time by the work left. Meaningless in the first few percent.
+  const eta = (elapsed != null && frac >= 0.05 && frac < 1) ? elapsed * (1 - frac) / frac : null;
+  return { frac, current, elapsed, eta };
+}
+const fmtDur = sec => { sec = Math.round(sec); const m = Math.floor(sec / 60), h = Math.floor(m / 60); return h ? h + ' h ' + (m % 60) + ' min' : m ? m + ' min ' + (sec % 60) + ' s' : sec + ' s'; };
+
+function progressPanel(s, jobs) {
+  const p = progressInfo(s, jobs), pc = Math.round(p.frac * 100);
+  const what = p.current ? (STAGE_LABEL[p.current] || p.current) : 'Starting';
+  const timing = p.elapsed == null ? '' : 'Elapsed ' + fmtDur(p.elapsed) + (p.eta != null ? ' · about ' + fmtDur(p.eta) + ' left (rough estimate)' : ' · estimate available after a few percent');
+  return el('div', { class: 'card', style: 'margin:12px 0', role: 'status', 'aria-live': 'polite' },
+    el('div', { class: 'row between' }, el('b', {}, 'Scan running: ' + what + '…'), el('span', {}, pc + '%')),
+    bar(pc, 100),
+    el('div', { class: 'muted', style: 'margin-top:6px' }, timing, (p.eta != null ? ' · Nuclei steps can run longer than estimated' : '')));
+}
+
 async function scanView(id, tab) {
   const head = el('div'), body = el('div');
   mount(head, body);
@@ -316,7 +356,7 @@ async function scanView(id, tab) {
     const changed = s.Status !== lastStatus || s.running || force || !lastReport;
     lastStatus = s.Status;
     if (changed) lastReport = await api('/api/scans/' + id + '/report');
-    renderHead(s);
+    renderHead(s, d.jobs || []);
     renderTab(s, d.jobs || [], lastReport);
     if (!s.running) stopTimer();
   };
@@ -326,7 +366,7 @@ async function scanView(id, tab) {
     catch (e) { toast(e.message); }
   };
 
-  function renderHead(s) {
+  function renderHead(s, jobs) {
     clear(head);
     const running = s.running;
     head.append(
@@ -345,6 +385,7 @@ async function scanView(id, tab) {
             try { await api('/api/scans/' + id, { method: 'DELETE' }); toast('Scan deleted'); location.hash = '#/'; } catch (e) { toast(e.message); }
           } }, 'Delete'))),
       ...(s.error ? [el('div', { class: 'alert error', role: 'alert' }, 'Scan error: ' + s.error)] : []),
+      ...(running ? [progressPanel(s, jobs)] : []),
       el('nav', { class: 'tabs', 'aria-label': 'Scan sections' }, ...['overview', 'findings', 'hosts', 'coverage'].map(t =>
         el('a', { href: '#/scan/' + id + '/' + t, class: t === tab ? 'active' : '', 'aria-current': t === tab ? 'page' : null }, t[0].toUpperCase() + t.slice(1)))));
   }
@@ -388,7 +429,7 @@ async function scanView(id, tab) {
     const draw = () => {
       filters = { sev: sevSel.value, conf: confSel.value, q: q.value };
       const needle = q.value.trim().toLowerCase();
-      const items = rep.findings.filter(f =>
+      const items = (rep.findings || []).filter(f =>
         (!sevSel.value || f.severity === sevSel.value) &&
         (!confSel.value || (confSel.value === 'possible') === !!f.possible) &&
         (!needle || (f.title + ' ' + f.host + ' ' + (f.cve_ids || []).join(' ')).toLowerCase().includes(needle)));
@@ -481,8 +522,9 @@ async function scanView(id, tab) {
   }
 
   function hostsTab(rep) {
-    if (!rep.hosts.length) return el('div', { class: 'card muted' }, 'No live hosts recorded.');
-    return el('div', {}, rep.hosts.map(h => el('div', { class: 'card', style: 'margin-bottom:12px' },
+    const hosts = rep.hosts || [];
+    if (!hosts.length) return el('div', { class: 'card muted' }, 'No live hosts recorded yet.');
+    return el('div', {}, hosts.map(h => el('div', { class: 'card', style: 'margin-bottom:12px' },
       el('div', { class: 'row between' }, el('b', { class: 'mono' }, h.address + (h.hostnames && h.hostnames.length ? '  (' + h.hostnames.join(', ') + ')' : '')), el('span', { class: 'muted' }, h.os || '')),
       h.services.length ? el('div', { class: 'table-wrap', style: 'margin-top:8px' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Port', 'Service', 'Product / version', 'TLS'].map(x => el('th', {}, x)))),
         el('tbody', {}, h.services.map(s => el('tr', {}, el('td', { class: 'mono' }, s.port + '/' + s.proto), el('td', {}, s.name || ''), el('td', {}, ((s.product || '') + ' ' + (s.version || '')).trim()),
@@ -532,6 +574,52 @@ async function statusView() {
       row('Nuclei templates', s.nuclei_templates.indexed ? s.nuclei_templates.count + ' indexed (updated ' + s.nuclei_templates.updated.slice(0, 10) + ')' : 'not indexed. Run: babylon update-feeds', s.nuclei_templates.indexed),
       row('Privileges', s.privilege + (s.sudo_allowed ? '; sudo allowed' : '')),
       row('Data', 'All results are stored in your local database; nothing leaves this machine.')))));
+}
+
+// ---------- feeds (vulnerability data) ----------
+const fmtAge = sec => sec < 90 ? 'just now' : sec < 5400 ? Math.round(sec / 60) + ' min ago' : sec < 172800 ? Math.round(sec / 3600) + ' h ago' : Math.round(sec / 86400) + ' days ago';
+async function feedsView() {
+  const body = el('div');
+  const render = async () => {
+    const r = await api('/api/feeds');
+    const running = r.job.state === 'running';
+    const stale = r.feeds.filter(f => f.stale);
+    const staleKeys = [...new Set(stale.map(f => f.name.split(':')[0]))];
+    const start = async only => {
+      try { await api('/api/feeds/update', { method: 'POST', body: { only } }); toast('Update started'); } catch (e) { toast(e.message); }
+      render();
+    };
+    clear(body);
+    body.append(...[
+      stale.length && !running ? el('div', { class: 'alert error', role: 'alert' }, stale.length + ' of ' + r.feeds.length + ' data sets are out of date. A scan with old data can miss recent vulnerabilities and will look exactly like a clean result.') : null,
+      r.feeds.length ? el('div', { class: 'table-wrap' }, el('table', {},
+        el('thead', {}, el('tr', {}, ...['Data set', 'Records', 'Last updated', 'State'].map(h => el('th', {}, h)))),
+        el('tbody', {}, r.feeds.map(f => el('tr', {},
+          el('td', { class: 'mono' }, f.name), el('td', {}, f.records.toLocaleString()),
+          el('td', {}, fmtAge(f.age_seconds), el('span', { class: 'muted' }, '  ' + fmtTime(f.fetched_at))),
+          el('td', {}, f.partial ? el('span', { class: 'badge s-failed' }, 'partial: rerun to continue') : f.stale ? el('span', { class: 'badge s-failed' }, 'out of date') : el('span', { class: 'badge s-completed' }, 'current'))))))) :
+        el('div', { class: 'card muted' }, 'Nothing is indexed yet. Choose “Update everything” (the first run downloads a lot of data and can take 30 minutes or more).'),
+      el('div', { class: 'card' },
+        el('div', { class: 'row' },
+          el('button', { class: 'primary', disabled: running || !staleKeys.length, onclick: () => start(staleKeys) }, 'Update out-of-date data'),
+          ' ', el('button', { disabled: running, onclick: () => { if (confirm('Download and index everything? This can take 30 minutes or more and uses several GB of disk. Scans cannot start while it runs.')) start(r.available); } }, 'Update everything'),
+          running ? [' ', r.job.external ? el('span', { class: 'muted' }, 'Stop it in the terminal that started it (Ctrl-C).') : el('button', { onclick: async () => { try { await api('/api/feeds/cancel', { method: 'POST' }); } catch (e) { toast(e.message); } render(); } }, 'Cancel')] : null),
+        el('p', { class: 'muted' }, 'Scans cannot start while data is updating, and an update cannot start while a scan runs. Big sets (Ubuntu, Debian, NVD) spend most of the time writing to the database; the log shows a heartbeat so you can tell it is alive.')),
+      r.job.state !== 'idle' ? el('div', { class: 'card' },
+        el('div', {}, el('strong', {}, running ? 'Updating ' : r.job.state === 'done' ? 'Finished ' : r.job.state === 'cancelled' ? 'Cancelled ' : r.job.state === 'interrupted' ? 'Interrupted (the process stopped) ' : 'Failed '),
+          r.job.external ? el('span', { class: 'muted' }, '(started from the command line) ') : null,
+          (r.job.only || []).join(', '), '  ',
+          el('span', { class: 'muted' }, running ? fmtDur((Date.now() - Date.parse(r.job.started_at)) / 1000) + ' elapsed' : (r.job.finished_at ? 'took ' + fmtDur((Date.parse(r.job.finished_at) - Date.parse(r.job.started_at)) / 1000) : ''))),
+        running ? el('div', { class: 'progress indeterminate', role: 'progressbar', 'aria-label': 'Updating, total time unknown' }, el('span', {})) : null,
+        r.job.error ? errBox(new Error(r.job.error)) : null,
+        el('pre', { class: 'log', tabindex: 0, 'aria-label': 'Update log' }, (r.job.log || []).join('\n') || 'starting...')) : null].filter(n => n != null && n !== false));
+    const pre = body.querySelector('pre.log');
+    if (pre) pre.scrollTop = pre.scrollHeight;
+    if (running) poll(render, 2000); else stopTimer();
+  };
+  mount(el('h1', {}, 'Data feeds'),
+    el('p', { class: 'sub' }, 'The vulnerability data scans match against. Everything is stored locally; nothing from your scans leaves this machine.'), body);
+  await render();
 }
 
 route();

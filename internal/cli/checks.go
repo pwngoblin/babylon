@@ -7,8 +7,11 @@ import (
 	"path/filepath"
 	"sort"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/spf13/cobra"
 
+	"babylon/internal/audit"
 	"babylon/internal/native"
 	"babylon/internal/pack"
 )
@@ -21,12 +24,13 @@ func newChecksCmd() *cobra.Command {
 	}
 	cmd.PersistentFlags().StringVar(&home, "home", defaultHome(), "data directory")
 	packDir := func() string { return filepath.Join(home, "checks") }
+	auditDir := func() string { return filepath.Join(home, "audits") }
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List every check: built-in Go checks and pack checks",
 		RunE: func(c *cobra.Command, _ []string) error {
-			return listChecks(c.OutOrStdout(), packDir())
+			return listChecks(c.OutOrStdout(), packDir(), auditDir())
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -40,12 +44,25 @@ func newChecksCmd() *cobra.Command {
 					return err
 				}
 				fmt.Fprintf(out, "ok: %d checks (built-in and %s)\n", len(defs), packDir())
+				rules, err := audit.LoadDeclDir(auditDir())
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "ok: %d audit rules in %s\n", len(rules), auditDir())
 				return nil
 			}
 			for _, f := range args {
 				data, err := os.ReadFile(f)
 				if err != nil {
 					return err
+				}
+				if isAuditFile(data) {
+					rules, err := audit.ParseDecl(data, f)
+					if err != nil {
+						return err
+					}
+					fmt.Fprintf(out, "ok: %s (%d audit rules, fixtures passed)\n", f, len(rules))
+					continue
 				}
 				defs, err := pack.Parse(data, f)
 				if err != nil {
@@ -80,6 +97,20 @@ func newChecksCmd() *cobra.Command {
 					fmt.Fprintf(out, "FAIL %s: %v\n", d.ID, err)
 				}
 			}
+			rules, err := audit.LoadDeclDir(auditDir())
+			if err != nil {
+				return err
+			}
+			for _, r := range rules {
+				if len(want) > 0 && !want[r.ID] {
+					continue
+				}
+				ran++
+				if err := r.RunFixtures(); err != nil {
+					failed++
+					fmt.Fprintf(out, "FAIL %s: %v\n", r.ID, err)
+				}
+			}
 			if ran == 0 {
 				return fmt.Errorf("no checks matched")
 			}
@@ -93,7 +124,7 @@ func newChecksCmd() *cobra.Command {
 	return cmd
 }
 
-func listChecks(out io.Writer, packDir string) error {
+func listChecks(out io.Writer, packDir, auditDir string) error {
 	type row struct{ id, kind, family, sev, name string }
 	var rows []row
 	for _, c := range native.Builtin() {
@@ -110,10 +141,27 @@ func listChecks(out io.Writer, packDir string) error {
 		}
 		rows = append(rows, row{d.ID, "pack/" + k, d.Family, d.Severity, d.Name})
 	}
+	rules, err := audit.LoadDeclDir(auditDir)
+	if err != nil {
+		return err
+	}
+	for _, r := range rules {
+		rows = append(rows, row{r.ID, "audit/" + r.Kind, "Local configuration", r.Severity, r.Title})
+	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].id < rows[j].id })
 	for _, r := range rows {
 		fmt.Fprintf(out, "%-16s %-20s %-8s %s\n", r.id, r.kind, r.sev, r.name)
 	}
-	fmt.Fprintf(out, "\n%d checks (%d built-in Go, %d from packs)\n", len(rows), len(native.Builtin()), len(defs))
+	fmt.Fprintf(out, "\n%d checks (%d built-in Go, %d from packs, %d user audit rules)\n", len(rows), len(native.Builtin()), len(defs), len(rules))
 	return nil
+}
+
+// isAuditFile tells a local-audit rule file (top-level "rules") from a check pack ("checks").
+func isAuditFile(data []byte) bool {
+	var top map[string]any
+	if yaml.Unmarshal(data, &top) != nil {
+		return false
+	}
+	_, ok := top["rules"]
+	return ok
 }

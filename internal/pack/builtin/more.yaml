@@ -12,6 +12,7 @@ checks:
         expect: { status: 200, body: '"distribution"\s*:\s*"opensearch"' }
     finding:
       title: Unauthenticated OpenSearch exposed
+      cwe: [CWE-306]
       synopsis: OpenSearch answers API requests without credentials.
       description: Anyone on the network can read, change or delete indexed data.
       remediation: Enable the security plugin, require authentication and TLS, and bind to a private interface.
@@ -32,6 +33,7 @@ checks:
         expect: { status: 200, body: '"serverAddressByClientCIDRs"' }
     finding:
       title: Kubernetes API served without authentication on a plain HTTP port
+      cwe: [CWE-306]
       synopsis: The cluster API is open to anyone who can connect.
       description: The insecure port skips authentication and authorization entirely, so a visitor controls the cluster.
       remediation: Remove --insecure-port (it was removed in Kubernetes 1.24) and any kubectl proxy bound to a network address.
@@ -112,6 +114,7 @@ checks:
         expect: { status: 200, body: '"version"\s*:\s*"(?P<ver>[^"]+)".*"uid"' }
     finding:
       title: Netdata ${ver} dashboard is readable without authentication
+      cwe: [CWE-306]
       synopsis: Detailed host metrics and configuration are exposed.
       description: The Netdata API shows running processes, network connections, kernel and hardware details, which help an attacker plan further steps.
       remediation: Bind Netdata to localhost or a monitoring network, or put it behind an authenticating proxy.
@@ -132,6 +135,7 @@ checks:
         expect: { status: 200, body: '"cluster"' }
     finding:
       title: Alertmanager API is reachable without authentication
+      cwe: [CWE-306]
       synopsis: Alerts can be read and silenced by anyone who can connect.
       description: With no authentication anyone can silence alerts, hiding an attack from the operators, and can read alert labels that describe the infrastructure.
       remediation: Restrict Alertmanager to the monitoring network or put it behind an authenticating reverse proxy.

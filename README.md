@@ -95,7 +95,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 
   | Area | State |
   |---|---|
-  | Network scan, native checks (~36), CVE matching | measured on a 28-service lab: 19/19 expected findings, 0 false positives (`babylon lab run`) |
+  | Network scan, 101 checks (47 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 19/19 expected findings, 0 false positives (`babylon lab run`) |
   | Linux audit over SSH (Debian, Ubuntu, Alpine) | verified against real containers |
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
   | Windows (WinRM), macOS (SSH), RHEL-family audits, UDP stage | **experimental**: tested against fakes and mocks, not real hosts |

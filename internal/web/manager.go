@@ -17,6 +17,8 @@ var errBusy = errors.New("too many scans are running; wait for one to finish")
 type manager struct {
 	app *app.App
 	max int
+	// blocked, when set, returns a reason scans may not start right now ("" = fine).
+	blocked func() string
 
 	mu      sync.Mutex
 	running map[int64]context.CancelFunc
@@ -55,6 +57,11 @@ func (m *manager) start(id int64) error {
 	}
 	if _, ok := m.running[id]; ok {
 		return errors.New("scan is already running")
+	}
+	if m.blocked != nil {
+		if msg := m.blocked(); msg != "" {
+			return errors.New(msg)
+		}
 	}
 	if len(m.running) >= m.max {
 		return errBusy
@@ -120,4 +127,14 @@ func (m *manager) runScheduler(ctx context.Context) {
 			m.app.RunDue(ctx, now, m.start, errBusy)
 		}
 	}
+}
+
+// scansRunning returns a reason when scans are running (a feed update must not start then), else "".
+func (m *manager) scansRunning() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.running) > 0 {
+		return "a scan is running; wait for it to finish before updating feeds"
+	}
+	return ""
 }

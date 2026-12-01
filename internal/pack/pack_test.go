@@ -98,6 +98,8 @@ func TestValidationRefusesUnsafeOrSloppyChecks(t *testing.T) {
 		"response mismatch": {"responses: [{ status: 404 }]", "responses: []", "one response per step"},
 		"bad id":            {"TST-HTTP-0001", "bad id", "id must"},
 		"bad cve":           {"synopsis: s", "synopsis: s, cves: [CVE-1]", "bad CVE"},
+		"bad cwe":           {"synopsis: s", "synopsis: s, cwe: [CWE-x]", "cwe"},
+		"bad cvss vector":   {"synopsis: s", "synopsis: s, cvss_vector: AV:N", "cvss_vector"},
 		"bad control":       {"remediation: r }", "remediation: r }\n    controls: [nope]", "control"},
 		"missing remedy":    {", remediation: r", "", "remediation"},
 		"huge read":         {"- http: { path: /x }", "- read: 999999999\n        http: { path: /x }", "read must"},
@@ -267,5 +269,17 @@ func TestPassiveChecksAreOnlyAssessedWhereTheyApply(t *testing.T) {
 	exact := store.ServiceInfo{Port: 5432, Proto: "tcp", Name: "postgresql", Product: "PostgreSQL DB", Version: "16.2"}
 	if Compile(pg).Needs(envOf(exact)) != "" {
 		t.Error("an exact version is assessable")
+	}
+}
+
+func TestParseAcceptsDeclaredCWEAndCVSSVector(t *testing.T) {
+	src := strings.Replace(good, "synopsis: s", "synopsis: s, cwe: [CWE-306, CWE-284], cvss_vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'", 1)
+	f, err := Parse([]byte(src), "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := f[0].Finding
+	if len(fd.CWEs) != 2 || fd.CWEs[0] != "CWE-306" || fd.CVSSVector == "" {
+		t.Fatalf("%+v", fd)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"babylon/internal/compliance"
+	"babylon/internal/feeds"
 	"babylon/internal/group"
 	"babylon/internal/store"
 )
@@ -29,7 +30,10 @@ type Report struct {
 	Findings      []Finding `json:"findings"`
 	Groups        []Group   `json:"root_causes,omitempty"`
 	Coverage      Coverage  `json:"coverage"`
-	Triaged       []Triaged `json:"triaged,omitempty"`
+	// DataWarnings lists feeds that were stale or missing when the scan started: a stale feed looks exactly like
+	// "no vulnerabilities", so it is reported as loudly as a failed login.
+	DataWarnings []feeds.Freshness `json:"data_warnings,omitempty"`
+	Triaged      []Triaged         `json:"triaged,omitempty"`
 	// Compliance is set by AttachCompliance when a framework was requested.
 	Compliance *compliance.Report `json:"compliance,omitempty"`
 }
@@ -110,6 +114,7 @@ type Finding struct {
 	Proto       string   `json:"proto,omitempty"`
 	Family      string   `json:"family,omitempty"`
 	CVEs        []string `json:"cve_ids,omitempty"`
+	CWEs        []string `json:"cwe_ids,omitempty"`
 	CVSS        *float64 `json:"cvss_score,omitempty"`
 	EPSS        *float64 `json:"epss_score,omitempty"`
 	KEV         bool     `json:"kev"`
@@ -122,6 +127,9 @@ type Finding struct {
 	Evidence    string   `json:"evidence,omitempty"`
 	Engines     []string `json:"engines"`
 	Possible    bool     `json:"possible"` // unverified, version-based
+	// AlsoSeen lists network-side findings for the same CVE(s) on this host that were folded
+	// into this package finding (the vulnerable software is also reachable on that port).
+	AlsoSeen []group.Corroboration `json:"also_seen,omitempty"`
 }
 
 // Group is a root cause: several CVE findings from one outdated product.
@@ -167,7 +175,9 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 	if err != nil {
 		return nil, err
 	}
-	r := &Report{SchemaVersion: SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339)}
+	// Slices start empty, not nil: a running scan has no findings or hosts yet, and the JSON
+	// must be [] (clients call .filter on it), not null.
+	r := &Report{SchemaVersion: SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339), Hosts: []Host{}, Findings: []Finding{}}
 	r.Scan = ScanInfo{ID: sum.ID, Name: sum.Name, Template: sum.Template, Status: sum.Status, Targets: sum.Targets,
 		StartedAt: sum.StartedAt, FinishedAt: sum.FinishedAt, Accuracy: accuracy}
 	r.Summary = Summary{Hosts: sum.Hosts, Services: sum.Services, FindingsBySev: sum.Findings, JobsFailed: sum.JobsFailed,
@@ -198,6 +208,7 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 			}
 		}
 	}
+	r.DataWarnings = DataWarnings(ctx, st, id)
 	for _, sv := range svcs {
 		if sv.State != "open" {
 			continue
@@ -212,16 +223,29 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		return nil, err
 	}
 	var shown []store.FindingRow
+	notes := map[int64]string{}
+	var live []store.FindingRow
 	for _, f := range fs {
-		note := ""
 		if f.Triage != nil {
 			if f.Triage.Active {
 				r.Triaged = append(r.Triaged, Triaged{ID: f.ID, Title: f.Title, Host: f.Address, Port: f.Port, Severity: f.Severity,
 					Status: f.Triage.Status, Reason: f.Triage.Reason, ExpiresAt: f.Triage.ExpiresAt})
 				continue
 			}
-			note = "an earlier " + strings.ReplaceAll(f.Triage.Status, "_", " ") + " decision expired on " + f.Triage.ExpiresAt + ": review it"
+			notes[f.ID] = "an earlier " + strings.ReplaceAll(f.Triage.Status, "_", " ") + " decision expired on " + f.Triage.ExpiresAt + ": review it"
 		}
+		live = append(live, f)
+	}
+	// One vulnerability, one finding: a network-side finding for a CVE that a package audit
+	// already reports on the same host is folded into it (nothing is deleted or re-keyed).
+	live, also, folded := group.Merge(live)
+	for _, f := range folded {
+		if r.Summary.FindingsBySev[f.Severity] > 0 {
+			r.Summary.FindingsBySev[f.Severity]--
+		}
+	}
+	for _, f := range live {
+		note := notes[f.ID]
 		possible := f.Confidence == "tentative" && f.Severity != "info"
 		switch {
 		case f.Severity == "info":
@@ -237,8 +261,8 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		shown = append(shown, f)
 		r.Findings = append(r.Findings, Finding{
 			ID: f.ID, Criticality: store.CriticalityName(f.Criticality), TriageNote: note, Severity: f.Severity, Confidence: f.Confidence, Detection: f.Detection, Title: f.Title, Host: f.Address,
-			Port: f.Port, Proto: f.Proto, Family: f.Family, CVEs: f.CVEs, CVSS: f.CVSS, EPSS: f.EPSS, KEV: f.KEV, Exploits: f.Exploits, Product: f.Product, Version: f.Version, Synopsis: f.Synopsis,
-			Description: f.Description, Remediation: f.Remediation, Evidence: f.Evidence, Engines: f.Engines, Possible: possible,
+			Port: f.Port, Proto: f.Proto, Family: f.Family, CVEs: f.CVEs, CWEs: f.CWEs, CVSS: f.CVSS, EPSS: f.EPSS, KEV: f.KEV, Exploits: f.Exploits, Product: f.Product, Version: f.Version, Synopsis: f.Synopsis,
+			Description: f.Description, Remediation: f.Remediation, Evidence: f.Evidence, Engines: f.Engines, Possible: possible, AlsoSeen: also[f.ID],
 		})
 	}
 
@@ -299,6 +323,9 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	}
 	fmt.Fprintf(&b, "- **Report generated:** %s (accuracy: %s)\n\n", r.GeneratedAt, r.Scan.Accuracy)
 
+	for _, d := range r.DataWarnings {
+		fmt.Fprintf(&b, "> **Data warning:** %s. An empty result is not proof of a clean host.\n\n", mdInline(d.Message))
+	}
 	b.WriteString("## Executive summary\n\n")
 	fmt.Fprintf(&b, "%d live hosts and %d open services were assessed. ", r.Summary.Hosts, r.Summary.Services)
 	fmt.Fprintf(&b, "%d verified findings, %d possible (unverified) findings, %d informational.\n\n", r.Summary.Verified, r.Summary.Possible, r.Summary.Informational)
@@ -346,6 +373,12 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 				fmt.Fprintf(&b, "> **%s**\n\n", mdInline(f.TriageNote))
 			}
 			fmt.Fprintf(&b, "- **Host:** %s\n- **Confidence:** %s (%s)\n- **Detected by:** %s\n- **Finding id:** %d\n", mdInline(where), f.Confidence, f.Detection, mdInline(strings.Join(f.Engines, ", ")), f.ID)
+			if len(f.CWEs) > 0 {
+				fmt.Fprintf(&b, "- **Weakness (CWE):** %s\n", mdInline(strings.Join(f.CWEs, ", ")))
+			}
+			for _, a := range f.AlsoSeen {
+				fmt.Fprintf(&b, "- **Also reachable on port %d/%s:** %s (%s, %s; finding id %d)\n", a.Port, mdInline(a.Proto), mdInline(a.Title), a.Confidence, mdInline(strings.Join(a.Engines, ", ")), a.FindingID)
+			}
 			if len(f.CVEs) > 0 {
 				fmt.Fprintf(&b, "- **CVE:** %s\n", mdInline(strings.Join(f.CVEs, ", ")))
 			}
@@ -537,4 +570,31 @@ func writeComplianceMD(b *strings.Builder, c *compliance.Report) {
 		fmt.Fprintf(b, "\nChecks that ran but map to no control in this framework: %s.\n", cell(strings.Join(c.Unmapped, ", ")))
 	}
 	b.WriteString("\n")
+}
+
+// DataWarnings evaluates the feed snapshot a scan took at start. Scans from before snapshots existed get no
+// warning (nothing is known), never a false "fresh".
+func DataWarnings(ctx context.Context, st *store.Store, id int64) []feeds.Freshness {
+	snap, ok, err := st.ScanFeeds(ctx, id)
+	if err != nil || !ok {
+		return nil
+	}
+	at := time.Now()
+	if sum, err := st.GetScanSummary(ctx, id); err == nil {
+		if t, err := time.Parse(time.RFC3339, sum.StartedAt); err == nil {
+			at = t
+		}
+	}
+	var eco []string
+	win, mac := false, false
+	if sess, err := st.AuditSessions(ctx, id); err == nil {
+		for _, a := range sess {
+			if a.Ecosystem != "" {
+				eco = append(eco, a.Ecosystem)
+			}
+			win = win || a.OSFamily == "windows"
+			mac = mac || a.OSFamily == "macos" || a.OSFamily == "darwin"
+		}
+	}
+	return feeds.Assess(snap, at, eco, win, mac)
 }

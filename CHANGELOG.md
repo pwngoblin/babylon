@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
+- Updates started from the command line are visible on the Feeds page; only one update can run at a time; the write-ahead log is truncated after each feed.
+- Feeds page in the web UI and a shared `internal/feeds` package: data age with an out-of-date warning, update from the browser with a live log, heartbeat lines in the CLI for long feeds, and `update-feeds --status` marks stale data. Scans and updates cannot overlap.
+- A failed credentialed login is now a loud WARNING in the CLI scan summary.
+- One finding per vulnerability across sources: a network-side finding for a CVE that a package audit already reports on the same host is folded into the package finding (`also_seen` in JSON, shown in Markdown and HTML). Counts drop, CVE lists do not, nothing is re-keyed.
 - Check packs: declarative YAML checks (passive and probe) with built-in and user packs, per-check test fixtures and `babylon checks list|validate|test`. 22 built-in pack checks.
 - Compliance report: `scans export --compliance nist-800-53|pci-dss-4|iso-27001` adds a per-control pass/fail/not-assessed section (JSON, Markdown, HTML, web export). Every check and audit rule is mapped.
 - 32 more pack checks (101 checks in total) (management interfaces, STARTTLS/TLS-less mail and FTP, JDWP, RMI, r-services, more end-of-life versions).
@@ -15,6 +20,7 @@
 - SMB guest-access check: detects servers that grant a session to unknown users and lists readable shares (read-only).
 - `babylon config-audit`: offline Cisco IOS/IOS-XE hardening audit of an exported config (13 rules), stored as a scan so compliance, triage and trends work.
 - Web UI: Assets, Trends and Triage pages and a triage form on each finding.
+- Web UI: live progress panel on a running scan (stage, percent, elapsed, rough time left); fixed a crash on the Findings and Hosts tabs while a scan had no results yet (the report JSON sent null instead of []).
 - `docs/roadmap/PLAN.md`: plan for closing the gap to Nessus.
 
 ## 0.1.1

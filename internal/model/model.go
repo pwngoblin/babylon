@@ -85,6 +85,7 @@ type Finding struct {
 	CVSS        *float64
 	CVSSVector  string
 	CVEs        []string
+	CWEs        []string // weakness classes the check itself declares (CWE-nnn)
 	EPSS        *float64
 	Synopsis    string
 	Description string

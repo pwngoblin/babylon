@@ -45,6 +45,7 @@ type App struct {
 	// DB holds database credentials (PostgreSQL, MySQL/MariaDB), same rules: memory only.
 	DB       *dbaudit.Creds
 	HostKeys audit.HostKeyPolicy
+	SSHSudo  bool
 }
 
 // Open opens (creating if needed) the data directory and database.
@@ -223,7 +224,11 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 			return out, fmt.Errorf("scan %d is a credentialed scan: supply the credentials again (--ssh-user, --winrm-user or --db-user, with passwords from the environment); they are never stored", id)
 		}
 		if a.SSH != nil {
-			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys}
+			userRules, err := audit.LoadDeclDir(filepath.Join(a.Home, "audits"))
+			if err != nil {
+				return out, fmt.Errorf("user audit rules: %w", err)
+			}
+			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo, UserRules: userRules}
 		}
 		if a.DB != nil {
 			sopt.DBAudit = &scan.DBAuditConfig{Creds: *a.DB}
@@ -258,7 +263,14 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 	if nworkers <= 0 {
 		nworkers = 2
 	}
-	orch, err := orchestrator.New(a.St, scan.Stages(res, a.St, sopt), orchestrator.Config{
+	stages := scan.Stages(res, a.St, sopt)
+	names := make([]string, len(stages))
+	for i, st := range stages {
+		names[i] = st.Name
+	}
+	_ = a.St.SetScanStages(ctx, id, names)
+	_ = a.St.SnapshotFeeds(ctx, id)
+	orch, err := orchestrator.New(a.St, stages, orchestrator.Config{
 		Classes: map[string]int{scan.ClassNmap: workers, scan.ClassNuclei: nworkers, scan.ClassNative: 4},
 		DataDir: a.Home,
 	})

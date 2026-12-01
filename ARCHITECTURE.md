@@ -74,6 +74,8 @@ Stage 3 engines are independent and run in parallel per chunk; stage 3d runs onl
 
 ## 5. Repository layout
 
+> The tree below is the original design. The code is the truth where they differ: the real packages are `internal/{app,audit,cli,compliance,config,correlate,dbaudit,engines/{nmap,nuclei},group,intel,lab,matcher,model,native,netaudit,notify,orchestrator,pack,pkgver,policy,report,runner,scan,store,web,winrel}`. Likewise §7 is the design baseline; `internal/store/migrations/` is authoritative for the schema.
+
 ```
 babylon/
 ├── go.mod
@@ -132,7 +134,7 @@ Sweep (`-sn`: ARP/ICMP/TCP), `-sV --version-light`, optional `-O`, `ssl-cert`/`s
 **Implementation notes (step 3).** `ssl-cert` and `ssl-enum-ciphers` are allowlisted *by name*: Nmap tags the latter `intrusive` (handshake volume, not impact), so the category denylist would otherwise silently drop TLS auditing. Each named script needs a written justification in `policy/safety.go`. UDP scanning is not implemented yet (needs raw sockets; planned as its own stage). Nmap XML passes through a sanitizer before parsing: hostile banners can embed illegal character references that make Go's strict XML decoder reject the whole document, which would let a malicious service blind the scanner (covered by a test that fails without the sanitizer). Nmap runs unprivileged by default (connect scans); `--sudo` uses `sudo -n` and `--sudo` failures are reported before any scan row is created.
 
 ### 6.3 Nuclei
-Targets from service rows (URLs for HTTP(S), `host:port` for network protocols). Tech→tag mapping ∩ allowlist; pinned template commit; `-duc`, `-jsonl`, `-rl`, `-c`, `-timeout`. Evidence size-capped, secrets redacted.
+Targets from service rows (URLs for HTTP(S), `host:port` for network protocols). Tech→tag mapping ∩ allowlist; template version recorded per scan and a checkout can be pinned with `--templates-dir` (the default `update-feeds` takes the latest templates, so pinning is not automatic; tracked as plan.md G4); `-duc`, `-jsonl`, `-rl`, `-c`, `-timeout`. Evidence size-capped, secrets redacted.
 
 ### 6.4 CPE→CVE matcher (breadth engine)
 - Normalize Nmap `product/version/CPE` and Nuclei tech detections to CPE 2.3.
@@ -372,7 +374,7 @@ Raw engine output is on disk; credentials are never stored in the DB.
 
 ## 8. Security
 
-- **Credentials**: age-encrypted creds file / OS keychain / ssh-agent, mapped by CIDR/tag; never in DB, logs or reports; redaction on all evidence. WinRM over HTTPS with cert validation.
+- **Credentials** (decided 2026-11-29): supplied per scan from environment variables or a key file, never stored anywhere (only a label is recorded); never in DB, logs or reports; redaction on all evidence. No encrypted credential store: a secret at rest is a liability and the single-operator use case does not need one. Consequence: credentialed scans cannot be scheduled. ssh-agent support is an allowed later addition (no secret enters Babylon). WinRM over HTTPS with certificate validation by default (`--winrm-insecure-tls` is an explicit opt-out).
 - **Least privilege**: Babylon runs unprivileged; sudo only for the nmap subprocess; no daemon, no listening ports.
 - **Audit log**: operator, scope, template, safety flags, tool and feed versions per scan.
 - **Untrusted input**: banners/HTTP bodies/XML are attacker-influenced → escaped in reports, XML parsed without entities, evidence capped.

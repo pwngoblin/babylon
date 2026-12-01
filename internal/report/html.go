@@ -205,6 +205,7 @@ details>div{padding:4px 14px 12px}pre{white-space:pre-wrap;word-break:break-word
 <div class="mut">Targets: <span class="mono">{{join .R.Scan.Targets ", "}}</span></div>
 <div class="mut">{{if .R.Scan.StartedAt}}Started {{.R.Scan.StartedAt}}{{end}}{{if .R.Scan.FinishedAt}} · finished {{.R.Scan.FinishedAt}}{{end}} · generated {{.R.GeneratedAt}}</div>
 
+{{range .R.DataWarnings}}<div class="note"><b>Data warning:</b> {{.Message}}. An empty result is not proof of a clean host.</div>{{end}}
 <h2>Executive summary</h2>
 <div>{{.R.Summary.Hosts}} host(s), {{.R.Summary.Services}} service(s). {{.R.Summary.Verified}} verified finding(s), {{.R.Summary.Possible}} possible, {{.R.Summary.Informational}} informational.</div>
 {{range .Notes}}<div class="note">{{.}}</div>{{end}}
@@ -255,8 +256,9 @@ details>div{padding:4px 14px 12px}pre{white-space:pre-wrap;word-break:break-word
 {{define "finding"}}<details><summary><span class="badge {{.Severity}}">{{title .Severity}}</span>
 {{if .KEV}}<span class="badge kev">KEV</span>{{end}}{{if .Exploits}} <span class="badge conf" title="Public exploit: {{join .Exploits ", "}}">exploit</span>{{end}} <span class="badge conf">{{.Confidence}}</span> {{.Title}}
 <span class="mut mono">{{.Host}}{{if .Port}}:{{port .Port .Proto}}{{end}}</span></summary><div>
-<div class="mut">CVSS {{f1 .CVSS}} · EPSS {{pct .EPSS}} · {{.Detection}} · {{join .Engines ", "}}{{if .CVEs}} · {{join .CVEs ", "}}{{end}}</div>
+<div class="mut">CVSS {{f1 .CVSS}} · EPSS {{pct .EPSS}} · {{.Detection}} · {{join .Engines ", "}}{{if .CVEs}} · {{join .CVEs ", "}}{{end}}{{if .CWEs}} · {{join .CWEs ", "}}{{end}}</div>
 {{if .Synopsis}}<p>{{.Synopsis}}</p>{{end}}{{if .Description}}<p>{{.Description}}</p>{{end}}
+{{range .AlsoSeen}}<p class="mut">Also reachable on port {{.Port}}/{{.Proto}}: {{.Title}} ({{.Confidence}}, {{join .Engines ", "}})</p>{{end}}
 {{if .Remediation}}<p><b>Fix:</b> {{.Remediation}}</p>{{end}}
 {{if .Evidence}}<details><summary>Evidence</summary><pre>{{.Evidence}}</pre></details>{{end}}
 </div></details>{{end}}

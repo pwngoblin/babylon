@@ -138,6 +138,15 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 				return err
 			}
 		}
+		for _, w := range f.CWEs {
+			w = strings.ToUpper(strings.TrimSpace(w))
+			if w == "" {
+				continue
+			}
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO finding_cwe(finding_id,cwe) VALUES(?,?)`, fid, w); err != nil {
+				return err
+			}
+		}
 		if len(f.CVEs) > 0 { // threat-intel enrichment from the local feeds
 			if _, err := tx.Exec(`UPDATE finding SET
 				kev = EXISTS(SELECT 1 FROM finding_cve fc JOIN kev k ON k.cve_id=fc.cve_id WHERE fc.finding_id=finding.id),
@@ -189,6 +198,7 @@ type FindingRow struct {
 	Product     string
 	Version     string
 	CVEs        []string
+	CWEs        []string // weakness classes of the CVEs (from NVD), sorted and distinct
 	KEV         bool
 	Exploits    []string // public exploit sources: exploitdb, metasploit
 	Synopsis    string
@@ -258,25 +268,52 @@ func (s *Store) ListFindings(ctx context.Context, scanID int64, minConfidence st
 	for i := range out {
 		idx[out[i].ID] = i
 	}
-	cr, err := s.DB.QueryContext(ctx, `SELECT fc.finding_id, fc.cve_id FROM finding_cve fc
+	cr, err := s.DB.QueryContext(ctx, `SELECT fc.finding_id, fc.cve_id, COALESCE(c.cwe,'') FROM finding_cve fc
+		LEFT JOIN cve c ON c.cve_id=fc.cve_id
 		WHERE fc.finding_id IN (SELECT finding_id FROM finding_occurrence WHERE scan_id=?) ORDER BY fc.finding_id, fc.cve_id`, scanID)
 	if err != nil {
 		return nil, err
 	}
 	for cr.Next() {
 		var fid int64
-		var c string
-		if err := cr.Scan(&fid, &c); err != nil {
+		var c, cwe string
+		if err := cr.Scan(&fid, &c, &cwe); err != nil {
 			cr.Close()
 			return nil, err
 		}
 		if i, ok := idx[fid]; ok {
 			out[i].CVEs = append(out[i].CVEs, c)
+			if cwe != "" && !contains(out[i].CWEs, cwe) {
+				out[i].CWEs = append(out[i].CWEs, cwe)
+			}
 		}
 	}
 	cr.Close()
 	if err := cr.Err(); err != nil {
 		return nil, err
+	}
+	wr, err := s.DB.QueryContext(ctx, `SELECT finding_id, cwe FROM finding_cwe
+		WHERE finding_id IN (SELECT finding_id FROM finding_occurrence WHERE scan_id=?) ORDER BY finding_id, cwe`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	for wr.Next() {
+		var fid int64
+		var w string
+		if err := wr.Scan(&fid, &w); err != nil {
+			wr.Close()
+			return nil, err
+		}
+		if i, ok := idx[fid]; ok && !contains(out[i].CWEs, w) {
+			out[i].CWEs = append(out[i].CWEs, w)
+		}
+	}
+	wr.Close()
+	if err := wr.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		sort.Strings(out[i].CWEs)
 	}
 	or, err := s.DB.QueryContext(ctx, `SELECT finding_id, engine, COALESCE(evidence,'') FROM finding_occurrence WHERE scan_id=? ORDER BY id`, scanID)
 	if err != nil {
@@ -440,4 +477,13 @@ func (s *Store) FindingRefs(ctx context.Context, scanID int64) ([]FindingRef, er
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }

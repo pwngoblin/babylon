@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"babylon/internal/store"
 )
@@ -150,6 +151,15 @@ func ParseOSVZip(path string) ([]store.OSVRecord, error) {
 // SyncOSV downloads (conditionally) and indexes one ecosystem dump. It returns
 // the number of advisories and whether anything changed.
 func SyncOSV(ctx context.Context, f *Fetcher, st *store.Store, base, ecosystem, tmpDir string) (n int, changed bool, err error) {
+	return SyncOSVLog(ctx, f, st, base, ecosystem, tmpDir, nil)
+}
+
+// SyncOSVLog is SyncOSV with phase progress (download, parse, write) reported through logf, so a long
+// ecosystem never looks hung and the slow phase is visible.
+func SyncOSVLog(ctx context.Context, f *Fetcher, st *store.Store, base, ecosystem, tmpDir string, logf func(string, ...any)) (n int, changed bool, err error) {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
 	name := "osv:" + ecosystem
 	cur, _, err := st.GetFeed(ctx, name)
 	if err != nil {
@@ -166,19 +176,30 @@ func SyncOSV(ctx context.Context, f *Fetcher, st *store.Store, base, ecosystem, 
 		return cur.Count, false, nil
 	}
 	defer res.Body.Close()
+	t0 := time.Now()
+	logf("  %s: downloading ...", ecosystem)
 	path, err := toTemp(tmpDir, "osv-*.zip", res.Body)
 	if err != nil {
 		return 0, false, err
 	}
 	defer os.Remove(path)
+	if fi, e := os.Stat(path); e == nil {
+		logf("  %s: downloaded %d MB in %s; parsing ...", ecosystem, fi.Size()>>20, time.Since(t0).Round(time.Second))
+	}
+	t1 := time.Now()
 	recs, err := ParseOSVZip(path)
 	if err != nil {
 		return 0, false, err
 	}
+	logf("  %s: parsed %d advisories in %s; writing to the database (the slow step) ...", ecosystem, len(recs), time.Since(t1).Round(time.Second))
 	if len(recs) == 0 {
 		return 0, false, fmt.Errorf("OSV %s dump had no usable advisories; keeping existing data", ecosystem)
 	}
+	t2 := time.Now()
 	err = st.ReplaceOSVEcosystem(ctx, ecosystem, recs, store.FeedInfo{Name: name, ETag: res.ETag, LastModified: res.LastModified, Version: res.LastModified})
+	if err == nil {
+		logf("  %s: database write took %s", ecosystem, time.Since(t2).Round(time.Second))
+	}
 	return len(recs), err == nil, err
 }
 

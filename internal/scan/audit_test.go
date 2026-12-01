@@ -223,3 +223,97 @@ func TestAuditSupersedesFirmGuessOnlyWhenPackageMatches(t *testing.T) {
 		t.Error("a guess for the installed package's own version must be superseded by the audit")
 	}
 }
+
+func TestPackageFindingsGroupBySourcePackage(t *testing.T) {
+	st, _ := cpeStore(t)
+	mk := func(advisoryName, bin string) audit.PkgVuln {
+		return audit.PkgVuln{
+			Package: audit.Package{Name: bin, SrcName: "python3"}, SrcName: advisoryName, Installed: "3.6.8-1",
+			Advisory: "RLSA-1", CVE: "CVE-2024-0100", Fixed: "3.6.8-2", Scheme: "rpm", Ecosystem: "Rocky Linux:8",
+		}
+	}
+	fs := packageFindings(context.Background(), st, "10.0.0.9", []audit.PkgVuln{mk("platform-python", "platform-python"), mk("python3-libs", "python3-libs")})
+	if len(fs) != 2 {
+		t.Fatalf("want 2 findings (identity keeps the advisory name), got %d", len(fs))
+	}
+	if fs[0].Fingerprint == fs[1].Fingerprint {
+		t.Fatal("fingerprints must stay distinct")
+	}
+	for _, f := range fs {
+		if f.Product != "python3" {
+			t.Fatalf("root package = %q, want python3", f.Product)
+		}
+	}
+	if got := rootPackage(audit.PkgVuln{SrcName: "openssl"}); got != "openssl" {
+		t.Fatalf("fallback = %q", got)
+	}
+}
+
+func TestUserDeclarativeRulesRunInTheAudit(t *testing.T) {
+	st, id := cpeStore(t)
+	ctx := context.Background()
+	data := []byte(`schema: 1
+rules:
+  - id: ORG-SSH-009
+    title: Root login must be disabled outright
+    severity: medium
+    synopsis: PermitRootLogin must be "no".
+    remediation: Set PermitRootLogin no.
+    kind: config
+    source: sshd
+    key: permitrootlogin
+    op: eq
+    value: "no"
+    tests:
+      - {name: ok, expect: pass, facts: {sshd: {permitrootlogin: ["no"]}}}
+      - {name: bad, expect: fail, facts: {sshd: {permitrootlogin: ["yes"]}}}
+  - id: ORG-PKG-009
+    title: telnet must not be installed
+    severity: low
+    synopsis: telnet is forbidden.
+    remediation: Remove it.
+    kind: package
+    package: telnet
+    forbidden: true
+    os: [debian]
+    tests:
+      - {name: ok, expect: pass, facts: {os: debian, packages: [{name: bash, version: "5"}]}}
+      - {name: bad, expect: fail, facts: {os: debian, packages: [{name: telnet, version: "1"}]}}
+`)
+	rules, err := audit.ParseDecl(data, "t.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &AuditConfig{Creds: audit.Creds{User: "audit", Password: "s3cretpw", Label: "lab"}, UserRules: rules,
+		Connect: func(context.Context, string) (audit.Runner, func(), error) { return ubuntuHost(), func() {}, nil }}
+	if err := auditHost(ctx, ctx, st, cfg, id, "10.0.0.5"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.ListFindings(ctx, id, "")
+	var hit bool
+	for _, r := range rows {
+		if strings.Contains(r.Title, "Root login must be disabled") {
+			hit = true
+			if r.Severity != "medium" || r.Remediation != "Set PermitRootLogin no." || !strings.Contains(r.Evidence, "permitrootlogin = yes") {
+				t.Errorf("user rule finding: %+v", r)
+			}
+		}
+		if strings.Contains(r.Title, "telnet must not") {
+			t.Errorf("rule restricted to debian ran on ubuntu: %+v", r)
+		}
+	}
+	if !hit {
+		t.Fatalf("user rule did not fire: %+v", rows)
+	}
+	runs, _ := st.ListCheckRuns(ctx, id)
+	state := map[string]string{}
+	for _, r := range runs {
+		state[r.CheckID] = r.State
+	}
+	if state["ORG-SSH-009"] != "ran" {
+		t.Errorf("check runs: %v", state)
+	}
+	if _, ok := state["ORG-PKG-009"]; ok {
+		t.Errorf("non-applicable rule must leave no check run: %v", state)
+	}
+}

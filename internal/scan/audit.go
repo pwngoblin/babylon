@@ -28,6 +28,10 @@ const (
 type AuditConfig struct {
 	Creds    audit.Creds
 	HostKeys audit.HostKeyPolicy
+	// Sudo (opt-in) lets the collector run a fixed set of read-only commands through `sudo -n`.
+	Sudo bool
+	// UserRules are declarative rules from ~/.babylon/audits, loaded and validated by the caller.
+	UserRules []audit.DeclRule
 	// Connect opens a session to a host; nil uses SSH. Tests inject a fake.
 	Connect func(ctx context.Context, host string) (audit.Runner, func(), error)
 }
@@ -39,6 +43,9 @@ func (c *AuditConfig) connect(ctx context.Context, host string) (audit.Runner, f
 	s, err := audit.Dial(ctx, host, c.Creds, c.HostKeys)
 	if err != nil {
 		return nil, nil, err
+	}
+	if c.Sudo {
+		return &audit.SudoRunner{Inner: s}, func() { s.Close() }, nil
 	}
 	return s, func() { s.Close() }, nil
 }
@@ -179,7 +186,13 @@ func auditHost(ctx, bg context.Context, st *store.Store, cfg *AuditConfig, scanI
 
 	// Hardening rules.
 	var cfgRes []store.ConfigResult
-	for _, r := range audit.RulesFor(facts) {
+	rules := audit.RulesFor(facts)
+	for _, d := range cfg.UserRules {
+		if d.Applies(facts) {
+			rules = append(rules, d.Rule())
+		}
+	}
+	for _, r := range rules {
 		res := r.Eval(facts)
 		switch res.Status {
 		case audit.Unknown:
@@ -307,10 +320,20 @@ func packageFindings(ctx context.Context, st *store.Store, addr string, vulns []
 			Confidence:  model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:" + v.Advisory,
 			Evidence: fmt.Sprintf("Installed %s %s (packages: %s)\nFixed in %s per %s (%s)\nVersion comparison used %s rules, so distribution backports are honoured.",
 				v.SrcName, v.Installed, strings.Join(bins, ", "), v.Fixed, v.Advisory, v.Ecosystem, v.Scheme),
-			Product: v.SrcName, Version: v.Installed,
+			Product: rootPackage(v), Version: v.Installed,
 		})
 	}
 	return out
+}
+
+// rootPackage names the package a finding is grouped under. RPM advisories list binary names (platform-python,
+// python3-libs) while the fix is one source package (python3); grouping by the source name makes them one
+// root cause. Identity (the fingerprint) keeps the advisory's own name, so triage decisions are unaffected.
+func rootPackage(v audit.PkgVuln) string {
+	if v.Package.SrcName != "" {
+		return v.Package.SrcName
+	}
+	return v.SrcName
 }
 
 func ruleFinding(addr string, r audit.Rule, res audit.Result) model.Finding {

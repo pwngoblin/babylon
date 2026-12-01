@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -334,5 +335,81 @@ func TestDockerCommandIsAllowlistedAndReadOnly(t *testing.T) {
 		if w == "docker" && (i+1 >= len(fields) || (fields[i+1] != "info" && fields[i+1] != "ps" && fields[i+1] != "inspect")) {
 			t.Errorf("docker used with a non-read-only subcommand: %v", fields[i:min(i+2, len(fields))])
 		}
+	}
+}
+
+func TestSudoFormsAreAClosedReadOnlyTable(t *testing.T) {
+	want := map[string]string{
+		"sshd -T":     "sudo -n sshd -T 2>/dev/null || sudo -n /usr/sbin/sshd -T 2>/dev/null",
+		"ufw status":  "sudo -n ufw status 2>/dev/null",
+		"iptables -S": "sudo -n iptables -S 2>/dev/null",
+		"nft ruleset": "sudo -n nft list ruleset 2>/dev/null",
+		"ss -tulpn":   "sudo -n ss -tulpn 2>/dev/null",
+	}
+	got := SudoCommands()
+	if len(got) != len(want) {
+		t.Fatalf("sudo set changed: %q", got)
+	}
+	for _, w := range want {
+		found := false
+		for _, g := range got {
+			found = found || g == w
+		}
+		if !found {
+			t.Errorf("missing %q", w)
+		}
+	}
+	// Every elevated command is the plain collector command with only the sudo prefix added.
+	for plain, el := range sudoForms {
+		if !allowed[plain] {
+			t.Errorf("%q has a sudo form but is not an allowlisted command", plain)
+		}
+		if strings.ReplaceAll(el, sudoPrefix, "") != plain && plain != cmdSS {
+			t.Errorf("%q: elevated form %q does more than add sudo", plain, el)
+		}
+	}
+	// Nothing else may be elevated, and a sudo form is not itself accepted as input to the wrapper.
+	for _, c := range AllowedCommands() {
+		if _, ok := sudoForms[c]; !ok && sudoAllowed[c] {
+			t.Errorf("%q must not be sudo-allowed", c)
+		}
+	}
+	if sudoAllowed["sudo -n cat /etc/shadow"] || sudoAllowed["sudo -n sh"] {
+		t.Fatal("arbitrary sudo commands must not be allowed")
+	}
+}
+
+type recRunner struct {
+	calls []string
+	out   map[string]string
+}
+
+func (r *recRunner) Run(_ context.Context, cmd string) (string, error) {
+	r.calls = append(r.calls, cmd)
+	if o, ok := r.out[cmd]; ok {
+		return o, nil
+	}
+	return "", errors.New("exit status 1")
+}
+
+func TestSudoRunnerElevatesOnlyTableAndFallsBack(t *testing.T) {
+	in := &recRunner{out: map[string]string{cmdSSHDT: "port 22\n"}}
+	s := &SudoRunner{Inner: in}
+	// sudo form fails: falls back to the plain command.
+	if out, _ := s.Run(context.Background(), cmdSSHDT); out != "port 22\n" || len(in.calls) != 2 || in.calls[0] != sudoForms[cmdSSHDT] {
+		t.Fatalf("fallback: out=%q calls=%q", out, in.calls)
+	}
+	// sudo works: plain command is not run.
+	in = &recRunner{out: map[string]string{sudoForms[cmdUFW]: "Status: active\n"}}
+	s = &SudoRunner{Inner: in}
+	if out, _ := s.Run(context.Background(), cmdUFW); out != "Status: active\n" || len(in.calls) != 1 || s.Elevated != 1 {
+		t.Fatalf("elevated: out=%q calls=%q", out, in.calls)
+	}
+	// A command outside the table is passed through untouched, never prefixed.
+	in = &recRunner{out: map[string]string{cmdUname: "Linux\n"}}
+	s = &SudoRunner{Inner: in}
+	s.Run(context.Background(), cmdUname)
+	if len(in.calls) != 1 || strings.Contains(in.calls[0], "sudo") {
+		t.Fatalf("non-table command was elevated: %q", in.calls)
 	}
 }

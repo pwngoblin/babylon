@@ -32,6 +32,8 @@ With SSH/SMB/WinRM credentials Nessus asks the host itself: it retrieves the OS-
 
 ## 2. Mapping to Babylon
 
+> Status column refreshed 2026-11-29: every "in progress" or "planned" row below is built (knowledge base, check dependencies and skip reasons, confidence tiers, backport caveats, `--accuracy`, coverage section, credentialed status). Still open: `--thorough` (not built, would stay opt-in) and distro-aware banner matching without credentials (ROADMAP 6).
+
 | Nessus mechanism | Babylon implementation | Status |
 |---|---|---|
 | Phases: discovery → ports → service detection → checks | Stage DAG: `sweep → portscan → (nuclei, native) → correlate` | sweep, portscan done; nuclei/native in progress |

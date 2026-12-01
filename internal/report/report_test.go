@@ -234,3 +234,173 @@ func TestTriagedFindingsLeaveTheCountsAndAreListed(t *testing.T) {
 		t.Fatalf("expired decision should resurface the finding with a note: %+v", r.Findings)
 	}
 }
+
+// A scan that has just started has no hosts or findings. The JSON must say [] and
+// not null, or the UI crashes on rep.findings.filter.
+func TestEmptyScanReportHasEmptyArraysNotNull(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "e.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	defer st.Close()
+	ctx := context.Background()
+	id, _ := st.CreateScan(ctx, "new", "basic", []string{"10.0.0.1"}, map[string]any{})
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := WriteJSON(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"findings": []`, `"hosts": []`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("want %s in the JSON of an empty scan:\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), `": null`) {
+		t.Errorf("a null in the empty-scan report will break array handling in clients:\n%s", b.String())
+	}
+}
+
+func TestNetworkAndPackageFindingsForOneCVEAreOneItem(t *testing.T) {
+	st, id := seed(t) // seed already holds a nuclei finding for CVE-2021-1 on 10.0.0.5:443
+	ctx := context.Background()
+	st.RecordFinding(ctx, id, model.Finding{Fingerprint: "pkg", Address: "10.0.0.5", Title: "CVE-2021-1: nginx 1.16.0", Family: "Outdated package",
+		Severity: "critical", CVEs: []string{"CVE-2021-1"}, Confidence: model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:x",
+		Product: "nginx", Version: "1.16.0"})
+	before, _ := Build(ctx, st, id, "normal")
+	var pkg *Finding
+	crit := 0
+	for i, f := range before.Findings {
+		if f.Family == "Outdated package" {
+			pkg = &before.Findings[i]
+		}
+		if f.Severity == "critical" {
+			crit++
+		}
+	}
+	if pkg == nil || len(pkg.AlsoSeen) != 1 || pkg.AlsoSeen[0].Port != 443 {
+		t.Fatalf("package finding must carry the folded port finding: %+v", before.Findings)
+	}
+	if crit != 1 || before.Summary.FindingsBySev["critical"] != 1 {
+		t.Fatalf("one vulnerability must count once: list=%d summary=%d", crit, before.Summary.FindingsBySev["critical"])
+	}
+	if len(pkg.CVEs) != 1 {
+		t.Fatalf("CVE list must not change: %v", pkg.CVEs)
+	}
+	var md bytes.Buffer
+	WriteMarkdown(&md, before)
+	if !strings.Contains(md.String(), "Also reachable on port 443/tcp") {
+		t.Error("markdown must show the folded finding")
+	}
+	// Triaging the network-side finding keeps the package finding, with nothing folded in.
+	var netID int64
+	all, _ := st.ListFindings(ctx, id, "")
+	for _, f := range all {
+		if f.Port == 443 && len(f.CVEs) > 0 {
+			netID = f.ID
+		}
+	}
+	if err := st.SetTriage(ctx, netID, "false_positive", "test", nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := Build(ctx, st, id, "normal")
+	var pkgAfter *Finding
+	for i, f := range after.Findings {
+		if f.Family == "Outdated package" {
+			pkgAfter = &after.Findings[i]
+		}
+	}
+	if pkgAfter == nil || len(pkgAfter.AlsoSeen) != 0 || len(after.Triaged) != 1 {
+		t.Fatalf("a triaged network finding must stay triaged and not be folded: %+v triaged=%d", pkgAfter, len(after.Triaged))
+	}
+}
+
+func TestFindingsCarryTheWeaknessClassOfTheirCVEs(t *testing.T) {
+	st, id := seed(t) // finding "a" has CVE-2021-1
+	ctx := context.Background()
+	if err := st.UpsertCVEs(ctx, []store.CVERecord{{ID: "CVE-2021-1", CWE: "CWE-787", Status: "Analyzed"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range r.Findings {
+		if len(f.CVEs) > 0 {
+			got = f.CWEs
+		}
+	}
+	if len(got) != 1 || got[0] != "CWE-787" {
+		t.Fatalf("cwe_ids = %v", got)
+	}
+	var md bytes.Buffer
+	WriteMarkdown(&md, r)
+	if !strings.Contains(md.String(), "Weakness (CWE):** CWE-787") {
+		t.Error("markdown must show the CWE")
+	}
+	for _, f := range r.Findings {
+		if len(f.CVEs) == 0 && len(f.CWEs) != 0 {
+			t.Errorf("a finding without CVEs must not invent a CWE: %+v", f)
+		}
+	}
+}
+
+func TestCheckDeclaredCWEWithoutACVEReachesTheReport(t *testing.T) {
+	st, id := seed(t)
+	ctx := context.Background()
+	if err := st.RecordFinding(ctx, id, model.Finding{Fingerprint: "m", Address: "10.0.0.5", Port: 6379, Proto: "tcp", Title: "Redis without authentication",
+		Severity: "high", Confidence: model.ConfConfirmed, Engine: "native", EngineRef: "redis-unauth", CWEs: []string{"cwe-306", "CWE-306"}}); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := Build(ctx, st, id, "normal")
+	for _, f := range r.Findings {
+		if f.Title == "Redis without authentication" {
+			if len(f.CWEs) != 1 || f.CWEs[0] != "CWE-306" {
+				t.Fatalf("declared cwe must be stored upper-case and distinct: %v", f.CWEs)
+			}
+			return
+		}
+	}
+	t.Fatal("finding missing")
+}
+
+func TestReportWarnsWhenFeedsWereStaleAtScanStart(t *testing.T) {
+	st, id := seed(t)
+	ctx := context.Background()
+	old := time.Now().Add(-10 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	st.SetFeed(ctx, store.FeedInfo{Name: "kev", FetchedAt: old, Count: 1})
+	st.SetFeed(ctx, store.FeedInfo{Name: "nvd", FetchedAt: time.Now().UTC().Format(time.RFC3339), Count: 1})
+	if err := st.SnapshotFeeds(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Build(ctx, st, id, "normal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.DataWarnings) != 1 || r.DataWarnings[0].Feed != "kev" {
+		t.Fatalf("warnings=%+v", r.DataWarnings)
+	}
+	var md, html bytes.Buffer
+	WriteMarkdown(&md, r)
+	WriteHTML(&html, r)
+	if !strings.Contains(md.String(), "Data warning") || !strings.Contains(html.String(), "Data warning") {
+		t.Fatal("warning missing from markdown or html")
+	}
+	// The snapshot is frozen: refreshing the feed afterwards must not rewrite history.
+	st.SetFeed(ctx, store.FeedInfo{Name: "kev", FetchedAt: time.Now().UTC().Format(time.RFC3339), Count: 2})
+	if r2, _ := Build(ctx, st, id, "normal"); len(r2.DataWarnings) != 1 {
+		t.Fatal("snapshot must not change after the feed is updated")
+	}
+}
+
+func TestReportWithoutSnapshotMakesNoFreshnessClaim(t *testing.T) {
+	st, id := seed(t)
+	r, _ := Build(context.Background(), st, id, "normal")
+	if len(r.DataWarnings) != 0 {
+		t.Fatalf("old scans have no snapshot, got %+v", r.DataWarnings)
+	}
+}

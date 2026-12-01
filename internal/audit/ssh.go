@@ -205,7 +205,7 @@ func Dial(ctx context.Context, host string, c Creds, pol HostKeyPolicy) (*Sessio
 // returned with the output collected so far, since many probes (`sshd -T` as a
 // non-root user) fail harmlessly.
 func (s *Session) Run(ctx context.Context, cmd string) (string, error) {
-	if !allowed[cmd] {
+	if !allowed[cmd] && !sudoAllowed[cmd] {
 		return "", ErrCommandNotAllowed
 	}
 	sess, err := s.client.NewSession()

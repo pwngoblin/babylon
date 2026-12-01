@@ -17,6 +17,7 @@ import (
 	"babylon/internal/group"
 	"babylon/internal/orchestrator"
 	"babylon/internal/policy"
+	"babylon/internal/report"
 	"babylon/internal/scan"
 	"babylon/internal/store"
 )
@@ -24,6 +25,7 @@ import (
 type scanOptions struct {
 	deep                                                                bool
 	timing                                                              string
+	sshSudo                                                             bool
 	sshUser, sshKey, sshPassEnv, sshPassphraseEnv, sshLabel, knownHosts string
 	sshPort                                                             int
 	winrmUser, winrmPassEnv, winrmLabel                                 string
@@ -84,6 +86,7 @@ Targets are IPs, CIDRs or hostnames. Public addresses are refused unless
 	f.StringVar(&o.sshKey, "ssh-key", "", "path to an SSH private key")
 	f.StringVar(&o.sshPassEnv, "ssh-password-env", "", "name of an environment variable holding the SSH password (never pass secrets as flags)")
 	f.StringVar(&o.sshPassphraseEnv, "ssh-passphrase-env", "", "name of an environment variable holding the key passphrase")
+	f.BoolVar(&o.sshSudo, "ssh-sudo", false, "run a fixed set of read-only commands (sshd -T, firewall rules, socket owners) through passwordless `sudo -n` so a non-root login can read them")
 	f.IntVar(&o.sshPort, "ssh-port", 22, "SSH port")
 	f.StringVar(&o.sshLabel, "ssh-label", "", "label recorded with the scan to identify this credential set (default: the user name)")
 	f.StringVar(&o.knownHosts, "known-hosts", "", "known_hosts file used to verify hosts (default ~/.ssh/known_hosts)")
@@ -123,12 +126,16 @@ func runScan(ctx context.Context, out, errw io.Writer, o scanOptions, args []str
 	if err != nil {
 		return err
 	}
+	if creds == nil && o.sshSudo {
+		return fmt.Errorf("--ssh-sudo needs --ssh-user")
+	}
 	if creds != nil {
 		if o.template != policy.TemplateCredentialed && o.resume == 0 {
 			return fmt.Errorf("--ssh-* options need --template %s", policy.TemplateCredentialed)
 		}
 		a.SSH = creds
 		a.HostKeys = audit.HostKeyPolicy{KnownHosts: o.knownHosts, TrustNew: o.trustNew}
+		a.SSHSudo = o.sshSudo
 	}
 	wcreds, err := o.winCreds()
 	if err != nil {
@@ -233,6 +240,12 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 		}
 		fmt.Fprintln(w)
 	}
+	// A failed login must be as visible as a finding: "no findings" from a host that was never
+	// audited is not "secure" (Nessus plugin 19506 reports the same thing).
+	writeAuditWarnings(w, context.WithoutCancel(ctx), st, id)
+	for _, d := range report.DataWarnings(context.WithoutCancel(ctx), st, id) {
+		fmt.Fprintf(w, "  WARNING: %s\n           Run babylon update-feeds and scan again; an empty result here does not mean the host is clean.\n", d.Message)
+	}
 	bg := context.WithoutCancel(ctx)
 	live, _ := st.LiveHosts(bg, id)
 	rows, _ := st.ListServices(bg, id)
@@ -265,11 +278,16 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 	}
 	var verified, possible, informational []store.FindingRow
 	triaged := 0
+	var active []store.FindingRow
 	for _, f := range findings {
 		if f.Triage != nil && f.Triage.Active {
 			triaged++
 			continue
 		}
+		active = append(active, f)
+	}
+	active, _, _ = group.Merge(active) // same CVE seen from the network and from a package audit: one item
+	for _, f := range active {
 		switch {
 		case f.Severity == "info":
 			informational = append(informational, f)
@@ -405,4 +423,22 @@ func (o scanOptions) dbCreds() (*dbaudit.Creds, error) {
 		c.Label = o.dbUser
 	}
 	return c, nil
+}
+
+// writeAuditWarnings lists hosts whose credentialed audit did not fully succeed.
+func writeAuditWarnings(w io.Writer, ctx context.Context, st *store.Store, id int64) {
+	sess, err := st.AuditSessions(ctx, id)
+	if err != nil {
+		return
+	}
+	for _, a := range sess {
+		if a.Result == "ok" {
+			continue
+		}
+		why := a.Error
+		if why == "" {
+			why = "no detail recorded"
+		}
+		fmt.Fprintf(w, "  WARNING: credentialed audit %s on %s: %s\n           Only unauthenticated findings exist for this host; patch and configuration checks did NOT run.\n", a.Result, a.Address, why)
+	}
 }
