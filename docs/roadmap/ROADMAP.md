@@ -1,6 +1,6 @@
 # Roadmap
 
-What is built is in [STATUS.md](STATUS.md). The plan for closing the gap to Nessus (tracks, order, architecture) is in [PLAN.md](PLAN.md). This file is what to build next, in order. No dates: pick from the top.
+What is built is in [STATUS.md](STATUS.md) (dated detail in [STATUS-LOG.md](STATUS-LOG.md)). The plan for closing the gap to Nessus (tracks, order, architecture) is in [PLAN.md](PLAN.md). This file is what to build next, in order. No dates: pick from the top.
 
 Rule for every item: non-destructive by default, opt-in flags for anything intrusive, tests with a mock target, no Greenbone/Tenable content.
 
@@ -29,6 +29,6 @@ Rule for every item: non-destructive by default, opt-in flags for anything intru
 - Exploitation, brute forcing by default, denial-of-service checks, any use of Greenbone or Tenable content.
 - Dropped for now: remote agents, parser fuzzing, better service identification (beyond the lab-driven fixes).
 - Restored and built after this list was written: scale proof (synthetic harness), per-control compliance report.
-- Credentials in the web UI: refused on purpose (secrets in a browser session). Credentials stay env-var per scan, never stored (decided 2026-11-29, see plan.md).
+- Credentials in the web UI: refused on purpose (secrets in a browser session). Credentials stay env-var per scan, never stored (decided 2026-11-29, see WORK-PLAN.md).
 - Python/Lua or any external plugin code: excluded; extension is YAML-only.
 - Plain-language home-network mode: dropped (not a Nessus feature). Device identification stays, as Nessus does OS/device fingerprinting.

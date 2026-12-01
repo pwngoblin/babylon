@@ -106,4 +106,4 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
   | Windows (WinRM), macOS (SSH), RHEL-family audits, UDP stage | **experimental**: tested against fakes and mocks, not real hosts |
 
-More detail: [ARCHITECTURE.md](ARCHITECTURE.md) · [status](docs/roadmap/STATUS.md) · [roadmap](docs/roadmap/ROADMAP.md) · [known issues](docs/known-issues.md) · [changelog](CHANGELOG.md) · License: Apache-2.0
+More detail: [ARCHITECTURE.md](ARCHITECTURE.md) · [status](docs/roadmap/STATUS.md) · [docs index](docs/README.md) · [roadmap](docs/roadmap/ROADMAP.md) · [known issues](docs/known-issues.md) · [changelog](CHANGELOG.md) · License: Apache-2.0
