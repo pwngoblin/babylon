@@ -139,6 +139,9 @@ func vacuumInto(ctx context.Context, dbPath, to string) error {
 
 // Restore unpacks an archive into home. It refuses to touch a home that already has a database, rejects any
 // entry that would land outside home, and opens the restored database once to apply migrations and verify it.
+// maxRestoreFile caps one restored file (the feed database is the largest; a real one is well under this).
+var maxRestoreFile int64 = 32 << 30
+
 func Restore(archive, home string) (*Result, error) {
 	if _, err := os.Stat(filepath.Join(home, dbName)); err == nil {
 		return nil, fmt.Errorf("%s already has a database; restore into an empty directory (move the old one away first)", home)
@@ -184,10 +187,14 @@ func Restore(archive, home string) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		n, err := io.Copy(w, tr)
+		// Bounded: a crafted archive must not be able to fill the disk with a tiny gzip bomb.
+		n, err := io.Copy(w, io.LimitReader(tr, maxRestoreFile+1))
 		w.Close()
 		if err != nil {
 			return nil, err
+		}
+		if n > maxRestoreFile {
+			return nil, fmt.Errorf("entry %q is larger than the %d GiB restore limit", h.Name, maxRestoreFile>>30)
 		}
 		res.Files++
 		res.Bytes += n

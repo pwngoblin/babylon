@@ -286,3 +286,10 @@ Historical TODO (since done, except the TLS-script guard): targeted UDP stage (1
 ## Milestone 04: HTML/PDF reports: v0.1 DONE (2026-11-23)
 `internal/report/html.go` (self-contained, CSP meta, no JS, data-driven: sections come from Groups/Hosts/Family, so new finding types need no template change; optional `familyInfo` for titles), `pdf.go` (Chrome/Chromium/weasyprint), `doctor` reports PDF renderer, CLI `scans export --format html|pdf`, web `Export HTML` button + `?format=html`. Test: escaping + no external refs. TODO: per-host credentialed-audit status block (after M02), richer coverage appendix.
 
+
+## B11 gosec (2026-12-01)
+
+gosec v2.30.0 is pinned in CI. First run: 148 findings, triaged by hand.
+- **Fixed (real):** G110 decompression bomb in `backup restore` (each entry now capped, tested); G112 missing `ReadHeaderTimeout` on the self-test HTTP server.
+- **Excluded by design, with reason:** G104 (94, unchecked `Close`/`SetDeadline` on best-effort cleanup), G304 (22, paths come from the operator's own CLI flags), G204 (6, only allowlisted binaries are launched, args validated), G402 (3, a scanner must accept self-signed certificates), G115 (11, bounded wire-protocol byte encodings), G202 (3, only `?` placeholders are concatenated), G101 (2, rule names, not credentials), G703/G122 (operator-chosen paths), G124 (session cookie has no `Secure` because the UI is served on loopback HTTP).
+- Every other gosec rule must stay at zero. Not measured: whether any excluded finding hides a real bug beyond this review.

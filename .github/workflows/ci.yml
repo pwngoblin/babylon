@@ -33,6 +33,9 @@ jobs:
         with: {go-version-file: go.mod}
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      # gosec is pinned like the other tools. Rules excluded below were triaged on 2026-12-01 (148 findings, see
+      # docs/roadmap/STATUS.md) and are by design for a local scanner CLI; every other rule must stay at zero.
+      - run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -quiet -exclude=G104,G304,G204,G402,G115,G202,G101,G703,G122,G124 ./...
 
   lab-manifest:
     name: lab manifest is valid
