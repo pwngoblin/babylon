@@ -1,0 +1,31 @@
+name: ci-rerun
+# GitHub sometimes never assigns a hosted runner (seen on macOS: the job sits queued ~15 minutes and is cancelled
+# with no steps run). That says nothing about the code, so re-run it once. A run is only re-run when EVERY failed or
+# cancelled job never started a step; a real test failure is never retried.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-run jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          bad=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select(.conclusion=="failure" or .conclusion=="cancelled")] | length')
+          unstarted=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[] | select((.conclusion=="failure" or .conclusion=="cancelled") and (.steps|length)==0)] | length')
+          echo "failed or cancelled jobs: $bad, of which never started: $unstarted"
+          if [ "$bad" -gt 0 ] && [ "$bad" -eq "$unstarted" ]; then
+            gh run rerun "$RUN_ID" --repo "$REPO" --failed
+          else
+            echo "not re-running: a job that started failed, or nothing failed"
+          fi
