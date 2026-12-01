@@ -130,6 +130,26 @@ Package findings now carry the source package (`Package.SrcName`, e.g. `python3`
 - **`babylon backup <file.tar.gz>` / `babylon restore`:** consistent database snapshot (`VACUUM INTO`), host pins, scope, notify config, check packs, audit rules; `--raw` adds raw scan output; templates excluded. Archive is 0600 and never overwrites; restore refuses a home with a database, rejects non-regular and escaping entries, strips group/world bits, then opens the database and runs `quick_check`. Tested on small databases only: **not run on the real 4.9 GB database**, expect it to take minutes and as much disk again.
 - Still open in G4: CSAF ingestion, Vulnrichment measurement, pin by git commit (the checkout has no VCS metadata, so the digest is the identity). Observed on this machine: `babylon.db-wal` is 3.6 GB; a checkpoint is due.
 
+## V1 follow-ups: Debian, Ubuntu, Alpine against their own oracles (2026-12-01, plan.md track V)
+Fresh OSV feeds (Debian, Ubuntu, Alpine, Rocky) first, then one credentialed scan per container, scored with `deploy/lab/oracle/compare_deb.py` (apt) and the new `compare_apk.py` (apk). Three **holdout** images were added (`ssh-ubuntu-jammy` ubuntu:jammy-20230126, `ssh-debian-old` debian:bookworm-20230904, `ssh-alpine-316` alpine:3.16.0; ports 12305-12307) that no rule or check was written against. A Debian 11 image was tried and dropped: its security pocket is gone (404).
+
+| Target | Role | Oracle result |
+|---|---|---|
+| Ubuntu 20.04 | training | apt security upgrades 2/2 reported; plus 22 findings whose fix exists only in Ubuntu Pro (see below) |
+| Ubuntu 22.04 (jammy, Jan 2023) | **holdout** | 29/29 security upgrades reported, 0 false positives |
+| Debian 12 (current image) | training | 3/3, 0 false positives |
+| Debian 12 (Sep 2023) | **holdout** | 11/11 security-labelled upgrades reported, 0 false positives; 10 more reported packages are real upgrades apt offers from the point-release pocket (not labelled security) |
+| Alpine 3.17 | training | 2/2 agreed with `apk upgrade --simulate`, 0 false positives |
+| Alpine 3.16 (EOL) | **holdout** | 4/4 reported packages agreed, 0 false positives; apk also upgrades `alpine-baselayout` and `ca-certificates`, for which Alpine publishes no advisory (plain updates) |
+| Rocky 8 | training | 37/37 (earlier run) |
+
+Defects found:
+- **Oracle script (fixed):** `compare_deb.py` treated only security-labelled upgrades as truth, so Debian point-release fixes looked like false positives. It now uses two oracles (security for recall, any upgrade for precision) and separates Pro-only findings.
+- **Ubuntu Pro gap (fixed, new behaviour):** on Ubuntu 20.04 apt offered `gnupg2 2.2.19-3ubuntu2.5` as a security update but Babylon reported nothing, because OSV records the fix only in `Ubuntu:Pro:20.04` (`2.5+esm1`). Matching now also reads `Ubuntu:Pro:<release>`. A Pro-stream record is used only when the standard archive has no record for that package and CVE, so it never contradicts the standard archive; such findings are labelled (synopsis, remediation "attach Ubuntu Pro", evidence). Hosts already on the `+esm` version are not reported. Unit tested. **Consequence:** an out-of-standard-support Ubuntu host now shows many more findings (22 packages on 20.04). Unresolved: for `gnupg2` apt also offers plain `2.5` from `focal-security`, and whether that version closes CVE-2025-68973 is not answered by OSV.
+- **D4 confirmed:** lab hosts share 127.0.0.1, so findings with the same CVE, package and advisory collide across hosts; titles, versions and remediation text come from whichever scan wrote first (occurrence evidence is per scan and stayed correct, so the oracle comparison is unaffected).
+- **D5 (new, validity, open):** a finding row keeps the title, synopsis, remediation and `version` of the first scan that created it (`RecordFinding` only fills empty fields). After a package is upgraded but is still affected by that CVE's later fix, later reports show the old installed version. Needs per-occurrence snapshots of those fields.
+Limits: aarch64 images only; oracles are the OS's own package manager, which for Debian/Alpine uses the same advisory family as the data source, so this proves matching and version ordering, not advisory completeness.
+
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.
 - No Greenbone/OpenVAS or Tenable content. Non-destructive checks only. Credentials come from env vars per scan and are never stored.
