@@ -109,7 +109,7 @@ Tiers decide what gets built. **A** = after G-tracks, in this order. **B** = onl
 ### Tier A: trust and finding power
 | id | Idea | Exit test |
 |---|---|---|
-| A1 | Measure CPE false-positive rate: sample per product, publish the numbers in STATUS | **first table done 2026-12-01** (8 lab services, 300 matches, 0 inconsistent; see STATUS for what it does not show). Open: more products, recall |
+| A1 | Measure CPE false-positive rate: sample per product, publish the numbers in STATUS | **first table done 2026-12-01** (8 lab services, 300 matches, 0 inconsistent; see STATUS for what it does not show). Recall probe 2026-12-01: 189 unmatched-but-described CVEs reviewed by class, one real gap (vendor CNA vs NVD range disagreement, decision pending in STATUS). Open: more products |
 | A2 | Real-tool oracles in the lab: Debian/Ubuntu/Rocky vs `apt`/`dnf updateinfo`, Trivy or Grype as a cross-check | automated test; mismatches listed |
 | A3 | Lab regression gate in CI: fail on recall drop or any forbidden finding | workflow written 2026-12-01, `min_recall` 1.0; **not yet run on GitHub** |
 | A4 | Explain view: per finding (evidence, method, confidence) and per host (why a check did not run) | **done 2026-12-01** (`scans explain`, API, web panels; see STATUS) |
