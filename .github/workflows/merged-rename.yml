@@ -1,0 +1,27 @@
+name: merged-rename
+# When a pull request is merged, rename its source branch to merged/<branch> so merged and unmerged branches are
+# told apart at a glance. The branch is kept (never deleted). Fork branches, main and already-renamed branches are skipped.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    if: >
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch &&
+      !startsWith(github.event.pull_request.head.ref, 'merged/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rename the merged branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          enc=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$BRANCH")
+          gh api -X POST "repos/$REPO/branches/$enc/rename" -f new_name="merged/$BRANCH"
