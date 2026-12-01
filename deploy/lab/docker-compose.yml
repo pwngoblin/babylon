@@ -117,3 +117,6 @@ services:
   ssh-alpine-316:
     build: {context: ssh, dockerfile: Dockerfile.alpine, args: {BASE: "alpine:3.16.0"}}
     ports: ["${LAB_SSH_ALPINE_316_ADDR:-127.0.0.1}:12307:22"]
+  ssh-alma-9:
+    build: {context: ssh, dockerfile: Dockerfile.rocky, args: {BASE: "almalinux:9.1"}}
+    ports: ["${LAB_SSH_ALMA_9_ADDR:-127.0.0.1}:12308:22"]
