@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"babylon/internal/compliance"
-	"babylon/internal/feeds"
 	"babylon/internal/group"
+	"babylon/internal/intel"
 	"babylon/internal/store"
 )
 
@@ -32,7 +32,7 @@ type Report struct {
 	Coverage      Coverage  `json:"coverage"`
 	// DataWarnings lists feeds that were stale or missing when the scan started: a stale feed looks exactly like
 	// "no vulnerabilities", so it is reported as loudly as a failed login.
-	DataWarnings []feeds.Freshness `json:"data_warnings,omitempty"`
+	DataWarnings []intel.Freshness `json:"data_warnings,omitempty"`
 	Triaged      []Triaged         `json:"triaged,omitempty"`
 	// DataSources is the feed snapshot the scan started with (version, record count, fetch time), so a report can be
 	// explained months later. Per-release sub-feeds (apple:x.y, msrc:YYYY-Mon) are left out.
@@ -614,7 +614,7 @@ func sourceLabel(f store.FeedSnap) string {
 
 // DataWarnings evaluates the feed snapshot a scan took at start. Scans from before snapshots existed get no
 // warning (nothing is known), never a false "fresh".
-func DataWarnings(ctx context.Context, st *store.Store, id int64) []feeds.Freshness {
+func DataWarnings(ctx context.Context, st *store.Store, id int64) []intel.Freshness {
 	snap, ok, err := st.ScanFeeds(ctx, id)
 	if err != nil || !ok {
 		return nil
@@ -636,5 +636,5 @@ func DataWarnings(ctx context.Context, st *store.Store, id int64) []feeds.Freshn
 			mac = mac || a.OSFamily == "macos" || a.OSFamily == "darwin"
 		}
 	}
-	return feeds.Assess(snap, at, eco, win, mac)
+	return intel.Assess(snap, at, eco, win, mac)
 }

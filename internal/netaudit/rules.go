@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"babylon/internal/audit"
+	"babylon/internal/verdict"
 )
 
 // Type names accepted by --type.
@@ -17,13 +17,13 @@ type Rule struct {
 	Title    string
 	Severity string
 	Synopsis string
-	Eval     func(*Config) audit.Result
+	Eval     func(*Config) verdict.Result
 }
 
-func pass(ev string) audit.Result { return audit.Result{Status: audit.Pass, Evidence: ev} }
+func pass(ev string) verdict.Result { return verdict.Result{Status: verdict.Pass, Evidence: ev} }
 
-func fail(ev, fix string) audit.Result {
-	return audit.Result{Status: audit.Fail, Evidence: ev, Remediation: fix}
+func fail(ev, fix string) verdict.Result {
+	return verdict.Result{Status: verdict.Fail, Evidence: ev, Remediation: fix}
 }
 
 // RulesFor returns the rules for a device type, or nil if unsupported.
@@ -66,7 +66,7 @@ var IOSRules = []Rule{
 
 var weakCommunity = regexp.MustCompile(`(?i)^(public|private|cisco|community|snmp|admin|test)$`)
 
-func iosTelnet(c *Config) audit.Result {
+func iosTelnet(c *Config) verdict.Result {
 	var bad []string
 	for _, b := range c.BlocksWith("line vty") {
 		for _, l := range b.Find("transport input") {
@@ -86,7 +86,7 @@ func iosTelnet(c *Config) audit.Result {
 		}
 	}
 	if len(c.BlocksWith("line vty")) == 0 {
-		return audit.Result{Status: audit.Unknown, Reason: "no line vty block in the configuration"}
+		return verdict.Result{Status: verdict.Unknown, Reason: "no line vty block in the configuration"}
 	}
 	if len(bad) == 0 {
 		return pass("vty lines accept SSH only")
@@ -111,7 +111,7 @@ func weakCredential(after []string) string {
 	return "cleartext"
 }
 
-func iosPasswordStorage(c *Config) audit.Result {
+func iosPasswordStorage(c *Config) verdict.Result {
 	var bad []string
 	scan := func(where, l string) {
 		f := strings.Fields(l)
@@ -173,7 +173,7 @@ func redact(l string) string {
 	return l
 }
 
-func iosEnable(c *Config) audit.Result {
+func iosEnable(c *Config) verdict.Result {
 	var bad []string
 	if c.Has("enable password") {
 		bad = append(bad, "enable password is set (cleartext or reversible)")
@@ -189,7 +189,7 @@ func iosEnable(c *Config) audit.Result {
 		}
 	}
 	if len(secrets) == 0 && !c.Has("enable password") {
-		return audit.Result{Status: audit.Unknown, Reason: "no enable secret or password in this configuration"}
+		return verdict.Result{Status: verdict.Unknown, Reason: "no enable secret or password in this configuration"}
 	}
 	if len(bad) == 0 {
 		return pass("enable secret uses type 8 or 9")
@@ -197,7 +197,7 @@ func iosEnable(c *Config) audit.Result {
 	return fail(strings.Join(dedupe(bad), "\n"), "Use enable algorithm-type scrypt secret (type 9) or sha256 (type 8), and remove enable password.")
 }
 
-func iosSNMP(c *Config) audit.Result {
+func iosSNMP(c *Config) verdict.Result {
 	var bad []string
 	for _, l := range c.Find("snmp-server community") {
 		f := strings.Fields(l)
@@ -223,24 +223,24 @@ func iosSNMP(c *Config) audit.Result {
 	return fail(strings.Join(bad, "\n"), "Remove the community strings and use SNMPv3 with authentication and encryption (snmp-server group ... v3 priv); never allow RW.")
 }
 
-func iosHTTP(c *Config) audit.Result {
+func iosHTTP(c *Config) verdict.Result {
 	if c.Has("ip http server") && !c.Has("no ip http server") {
 		return fail("ip http server", "Disable it (no ip http server) and use ip http secure-server only where a web interface is needed, restricted by ip http access-class.")
 	}
 	return pass("the plain HTTP server is not enabled")
 }
 
-func iosSSHv2(c *Config) audit.Result {
+func iosSSHv2(c *Config) verdict.Result {
 	if !c.Has("ip ssh version 2") {
 		return fail("ip ssh version 2 is not set", "Set ip ssh version 2 (needs a domain name and an RSA key of at least 2048 bits).")
 	}
 	return pass("ip ssh version 2")
 }
 
-func iosVTYHardening(c *Config) audit.Result {
+func iosVTYHardening(c *Config) verdict.Result {
 	blocks := c.BlocksWith("line vty")
 	if len(blocks) == 0 {
-		return audit.Result{Status: audit.Unknown, Reason: "no line vty block in the configuration"}
+		return verdict.Result{Status: verdict.Unknown, Reason: "no line vty block in the configuration"}
 	}
 	var bad []string
 	for _, b := range blocks {
@@ -258,14 +258,14 @@ func iosVTYHardening(c *Config) audit.Result {
 	return fail(strings.Join(bad, "\n"), "Add access-class <ACL> in and exec-timeout 10 0 to every vty line.")
 }
 
-func iosAAA(c *Config) audit.Result {
+func iosAAA(c *Config) verdict.Result {
 	if c.Has("aaa new-model") {
 		return pass("aaa new-model")
 	}
 	return fail("aaa new-model is not configured", "Enable aaa new-model with TACACS+ or RADIUS and a local fallback account.")
 }
 
-func iosLogging(c *Config) audit.Result {
+func iosLogging(c *Config) verdict.Result {
 	for _, l := range c.Find("logging host") {
 		return pass(l)
 	}
@@ -278,7 +278,7 @@ func iosLogging(c *Config) audit.Result {
 	return fail("no logging host is configured", "Add logging host <syslog-server> and logging trap informational.")
 }
 
-func iosTime(c *Config) audit.Result {
+func iosTime(c *Config) verdict.Result {
 	var bad []string
 	if !c.Has("ntp server") && !c.Has("ntp peer") {
 		bad = append(bad, "no ntp server")
@@ -293,7 +293,7 @@ func iosTime(c *Config) audit.Result {
 	return fail(strings.Join(bad, "\n"), "Configure ntp server (with authentication) and service timestamps log datetime msec localtime show-timezone.")
 }
 
-func iosLegacy(c *Config) audit.Result {
+func iosLegacy(c *Config) verdict.Result {
 	var bad []string
 	for _, s := range []string{"service tcp-small-servers", "service udp-small-servers", "ip finger", "service finger", "ip bootp server", "ip source-route"} {
 		if c.Has(s) {
@@ -310,14 +310,14 @@ func iosLegacy(c *Config) audit.Result {
 	return fail(strings.Join(bad, "\n"), "Add: no service tcp-small-servers, no service udp-small-servers, no ip finger, no ip bootp server, no ip source-route.")
 }
 
-func iosCDP(c *Config) audit.Result {
+func iosCDP(c *Config) verdict.Result {
 	if c.Has("no cdp run") {
 		return pass("no cdp run")
 	}
 	return fail("CDP is not disabled globally (default is enabled)", "Add no cdp run, or disable it per interface facing untrusted networks (no cdp enable).")
 }
 
-func iosBanner(c *Config) audit.Result {
+func iosBanner(c *Config) verdict.Result {
 	if c.Has("banner login") || c.Has("banner motd") || c.Has("banner exec") {
 		return pass("a banner is configured")
 	}
