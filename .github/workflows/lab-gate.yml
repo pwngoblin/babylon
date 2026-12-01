@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}   # optional; without it the NVD download takes about 25 minutes
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}   # optional; speeds up the first (cache-miss) NVD download
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -26,10 +26,29 @@ jobs:
           go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: go build -o babylon ./cmd/babylon
+      # The feed database is the slow part (a full NVD pull takes ~35 minutes). Restore the newest saved copy so
+      # `update-feeds` only has to do its incremental sync. Only the feed data is cached, and it is saved right after
+      # the download, before any scan runs, so scan history never leaks from one gate run into the next.
+      - name: Restore feed cache
+        id: feeds
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.babylon/babylon.db
+            ~/.babylon/nuclei-templates
+          key: babylon-feeds-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: babylon-feeds-${{ runner.os }}-
       - name: Download detection data
         env:
           GITHUB_TOKEN: ${{ github.token }}   # the cvelistV5 release lookup is rate-limited (403) without it on shared runners
         run: ./babylon update-feeds --only nuclei-templates,kev,epss,nvd,cvelist,exploitdb,metasploit
+      - name: Save feed cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.babylon/babylon.db
+            ~/.babylon/nuclei-templates
+          key: babylon-feeds-${{ runner.os }}-${{ github.run_id }}
       - name: Start the lab
         run: ./babylon lab up
       - name: Scan the lab and score it
