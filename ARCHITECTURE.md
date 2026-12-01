@@ -136,7 +136,7 @@ Sweep (`-sn`: ARP/ICMP/TCP), `-sV --version-light`, optional `-O`, `ssl-cert`/`s
 **Implementation notes (step 3).** `ssl-cert` and `ssl-enum-ciphers` are allowlisted *by name*: Nmap tags the latter `intrusive` (handshake volume, not impact), so the category denylist would otherwise silently drop TLS auditing. Each named script needs a written justification in `policy/safety.go`. UDP scanning is not implemented yet (needs raw sockets; planned as its own stage). Nmap XML passes through a sanitizer before parsing: hostile banners can embed illegal character references that make Go's strict XML decoder reject the whole document, which would let a malicious service blind the scanner (covered by a test that fails without the sanitizer). Nmap runs unprivileged by default (connect scans); `--sudo` uses `sudo -n` and `--sudo` failures are reported before any scan row is created.
 
 ### 6.3 Nuclei
-Targets from service rows (URLs for HTTP(S), `host:port` for network protocols). Tech→tag mapping ∩ allowlist; template version recorded per scan and a checkout can be pinned with `--templates-dir` (the default `update-feeds` takes the latest templates, so pinning is not automatic; tracked as plan.md G4); `-duc`, `-jsonl`, `-rl`, `-c`, `-timeout`. Evidence size-capped, secrets redacted.
+Targets from service rows (URLs for HTTP(S), `host:port` for network protocols). Tech→tag mapping ∩ allowlist; template version recorded per scan and a checkout can be pinned with `--templates-dir` (the default `update-feeds` takes the latest templates, so pinning is not automatic; tracked as WORK-PLAN.md G4); `-duc`, `-jsonl`, `-rl`, `-c`, `-timeout`. Evidence size-capped, secrets redacted.
 
 ### 6.4 CPE→CVE matcher (breadth engine)
 - Normalize Nmap `product/version/CPE` and Nuclei tech detections to CPE 2.3.
@@ -400,7 +400,7 @@ Raw engine output is on disk; credentials are never stored in the DB.
 
 **Phase 0: Spike (≈1 week), de-risk coverage**
 - Build a lab (Metasploitable-class, DVWA, several unpatched distro VMs/containers) with an **expected-findings manifest**.
-- Measure what Nmap NSE + Nuclei + CPE matcher find vs. the manifest; measure CPE-match false-positive rate; confirm NVD bulk ingest `[VERIFY]` and Apple/MSRC feasibility. Output `docs/coverage-spike.md` with baseline numbers and go/no-go on each source.
+- Measure what Nmap NSE + Nuclei + CPE matcher find vs. the manifest; measure CPE-match false-positive rate; confirm NVD bulk ingest `[VERIFY]` and Apple/MSRC feasibility. Output `docs/archive/coverage-spike.md` with baseline numbers and go/no-go on each source.
 - Skeleton: module, CLI, config, migrations, exec runner, `doctor`.
 
 **Phase 1: MVP (unauthenticated end-to-end)**

@@ -99,7 +99,7 @@ Always denied: DoS, destructive, intrusive NSE/Nuclei categories. Default-creden
 | D6 | Confidence tiers (confirmed/firm/tentative); version-only matches are tentative and reported separately |
 | D7 | Nmap may use sudo; connect-scan fallback with coverage warning |
 | D8 | Scale 500+: jobs/chunking/resume/pools/single-writer in MVP; remote agents later |
-| D9 | Credentialed: Linux/macOS via SSH, Windows via WinRM; no sudo on targets by default. Opt-in `--ssh-sudo` (planned, plan.md G6): `sudo -n` only for the fixed read-only commands that need root, so rules are not left "unknown" |
+| D9 | Credentialed: Linux/macOS via SSH, Windows via WinRM; no sudo on targets by default. Opt-in `--ssh-sudo` (planned, WORK-PLAN.md G6): `sudo -n` only for the fixed read-only commands that need root, so rules are not left "unknown" |
 | D10 | Credentials (revised 2026-11-29): per-scan env var or key file, never stored; no encrypted credential store; credentialed scans are not schedulable; credentials are never entered in the web UI |
 | D11 | Priority: KEV → EPSS → CVSS → exploit-exists → asset criticality |
 | D12 | Asset criticality via tag/CSV import, default medium, in MVP |

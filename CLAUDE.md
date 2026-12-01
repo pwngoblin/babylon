@@ -18,7 +18,7 @@ Design and build **Babylon**, a lightweight, local-first vulnerability and confi
 
 ### 3. Unauthenticated Vulnerability & Misconfiguration Stage
 - Feed discovered HTTP/HTTPS endpoints and network services into **Nuclei** (using the open-source `nuclei-templates` repository) filtered by detected technologies and protocols to replicate Nessus's network/web plugin checks (known CVEs, exposed admin interfaces, default credentials, and protocol misconfigurations).
-- Support custom declarative YAML check packs for internal infrastructure checks (e.g., SMB signing status, anonymous shares, weak SSH algorithms). Third-party extension is YAML-only: Python/Lua or any in-process/external plugin code is excluded because it would bypass the safety model (decided 2026-11-29, see plan.md).
+- Support custom declarative YAML check packs for internal infrastructure checks (e.g., SMB signing status, anonymous shares, weak SSH algorithms). Third-party extension is YAML-only: Python/Lua or any in-process/external plugin code is excluded because it would bypass the safety model (decided 2026-11-29, see WORK-PLAN.md).
 
 ### 4. Authenticated Host & Package Audit Stage (Credentialed Scans)
 - Replicate Nessus's credentialed local security checks via read-only SSH (Linux/macOS) or WinRM (Windows) sessions:

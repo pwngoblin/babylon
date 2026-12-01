@@ -1,4 +1,4 @@
-# plan.md: work derived from the detection guide
+# WORK-PLAN.md: work derived from the detection guide
 
 Written 2026-11-29. Source: `nessus_replica_architecture_cve_detection_guide.md` (the "guide"), checked against the code and against `ARCHITECTURE.md`, `docs/roadmap/{PLAN,ROADMAP,STATUS}.md`, `docs/known-issues.md`. This file adds to `docs/roadmap/PLAN.md` (tracks T1-T6); it does not replace it. When a track here lands, its result goes into STATUS.md as usual.
 
