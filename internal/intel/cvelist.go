@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -313,6 +314,17 @@ func copyLimited(dst string, r io.Reader, max int64) (int64, error) {
 	return n, err
 }
 
+// githubAPIHeaders builds the headers for the release lookup. A token (CI supplies GITHUB_TOKEN) is attached only
+// to api.github.com, so an overridden URL can never receive it, and it is never used for the archive download.
+// Without one the call is anonymous, which GitHub rate-limits hard on shared CI addresses (HTTP 403).
+func githubAPIHeaders(apiURL, token string) map[string]string {
+	h := map[string]string{"Accept": "application/vnd.github+json"}
+	if u, err := url.Parse(apiURL); err == nil && token != "" && u.Scheme == "https" && u.Host == "api.github.com" {
+		h["Authorization"] = "Bearer " + token
+	}
+	return h
+}
+
 // SyncCVEList downloads the latest cvelistV5 snapshot (skipping it when the
 // release tag is unchanged) and adds version ranges for CVEs NVD has none for.
 func SyncCVEList(ctx context.Context, f *Fetcher, st *store.Store, apiURL, tmpDir string, minYear int) (added int, changed bool, err error) {
@@ -323,7 +335,7 @@ func SyncCVEList(ctx context.Context, f *Fetcher, st *store.Store, apiURL, tmpDi
 	if err != nil {
 		return 0, false, err
 	}
-	res, err := f.Get(ctx, apiURL, "", "", map[string]string{"Accept": "application/vnd.github+json"})
+	res, err := f.Get(ctx, apiURL, "", "", githubAPIHeaders(apiURL, os.Getenv("GITHUB_TOKEN")))
 	if err != nil {
 		return 0, false, err
 	}
