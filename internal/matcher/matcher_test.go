@@ -229,3 +229,34 @@ func TestImpreciseVersionsAreNotMatched(t *testing.T) {
 		t.Errorf("bare major must be a visible skip: %+v", st)
 	}
 }
+
+func TestMariaDBHandshakePrefixDoesNotMatchMariaDB55(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	t.Cleanup(func() { st.Close() })
+	err = st.UpsertCVEs(context.Background(), []store.CVERecord{
+		{ID: "CVE-2015-0001", Description: "old mariadb 5.5 issue", CVSS: fl(7), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "mariadb", Product: "mariadb", StartIncl: "5.5.0", EndExcl: "5.5.41"}}},
+		{ID: "CVE-2023-0002", Description: "mariadb 10.5 issue", CVSS: fl(7), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "mariadb", Product: "mariadb", StartIncl: "10.5.0", EndExcl: "10.5.30"}}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The MySQL handshake of MariaDB 10.5.29 announces "5.5.5-10.5.29".
+	hits, _, err := Match(context.Background(), st, Service{Port: 3306, Product: "MariaDB", Version: "5.5.5-10.5.29", CPEs: []string{"cpe:/a:mariadb:mariadb:5.5.5-10.5.29"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].CVE != "CVE-2023-0002" {
+		t.Fatalf("hits = %+v, want only the 10.5 CVE", hits)
+	}
+	for in, want := range map[string]string{"5.5.5-10.5.29": "10.5.29", "5.5.5-10.3.39-MariaDB": "10.3.39-MariaDB", "5.5.5": "5.5.5", "5.5.5-beta": "5.5.5-beta", "8.0.36": "8.0.36"} {
+		if got := UnwrapMariaDB(in); got != want {
+			t.Errorf("UnwrapMariaDB(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
