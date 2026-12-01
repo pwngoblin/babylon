@@ -150,15 +150,6 @@ func iosPasswordStorage(c *Config) audit.Result {
 	return fail(strings.Join(dedupe(bad), "\n"), fix)
 }
 
-func contains(f []string, s string) bool {
-	for _, x := range f {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 func dedupe(s []string) []string {
 	seen := map[string]bool{}
 	var out []string

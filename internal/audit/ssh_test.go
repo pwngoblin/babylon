@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,7 +130,7 @@ func TestSSHHostKeyPolicyAndRun(t *testing.T) {
 	if len(srv.execed) != 0 {
 		t.Errorf("unexpected extra commands reached the server")
 	}
-	if fi, err := os.Stat(pin); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(pin); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) { // Windows has no unix modes
 		t.Fatalf("pin file: %v %v", fi, err)
 	}
 	s, err = Dial(ctx, srv.addr, creds, HostKeyPolicy{KnownHosts: pin, PinFile: pin})

@@ -41,6 +41,9 @@ func TestNucleiSelfTestDetectsAHungNuclei(t *testing.T) {
 }
 
 func TestNucleiSelfTestPassesForAHealthyNuclei(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	fakeNucleiBin(t, "exit 0")
 	if detail, ok, ran := nucleiSelfTest(context.Background(), fakeTemplates(t), 5*time.Second); !ok || !ran {
 		t.Fatalf("%q", detail)

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +290,9 @@ func waitStatus(t *testing.T, h *harness, id string, want string) map[string]any
 }
 
 func TestScanLifecycleExportAndDelete(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	fakeNmap(t)
 	h := newHarness(t)
 	rr := h.do("POST", "/api/scans", `{"name":"web <b>test</b>","template":"host_discovery","targets":["10.0.0.0/29"]}`)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -61,6 +62,9 @@ func readLists(t *testing.T, dir, prefix string) [][]string {
 }
 
 func TestNucleiTwoPhaseServiceAwarePipeline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	logDir := fakeNuclei(t)
 	st, id, res := setup(t, policy.TemplateBasic)
 	ctx := context.Background()
@@ -264,6 +268,9 @@ func stallJob(t *testing.T, st *store.Store, scanID int64) store.Job {
 }
 
 func TestNucleiStalledTemplateIsIsolatedSkippedAndReported(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	stallingNuclei(t, false)
 	st, id, res := setup(t, policy.TemplateBasic)
 	ctx := context.Background()
@@ -299,6 +306,9 @@ func TestNucleiStalledTemplateIsIsolatedSkippedAndReported(t *testing.T) {
 }
 
 func TestNucleiThatAlwaysStallsFailsFastInsteadOfHoldingTheScan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	stallingNuclei(t, true)
 	st, id, res := setup(t, policy.TemplateBasic)
 	rt := newNucleiRuntime(st, res, Options{NucleiDir: t.TempDir(), NucleiRate: 100, NucleiTimeout: time.Second})

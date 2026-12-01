@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,9 @@ func run(t *testing.T, st *store.Store, id int64, res *policy.Resolved) orchestr
 }
 
 func TestSweepThenPortscanEndToEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	log := fakeNmap(t, "../../testdata/nmap/tls.xml", "ok")
 	st, id, res := setup(t, policy.TemplateBasic)
 
@@ -99,6 +103,9 @@ func TestSweepThenPortscanEndToEnd(t *testing.T) {
 }
 
 func TestHostDiscoveryTemplateHasNoPortscan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	fakeNmap(t, "../../testdata/nmap/tls.xml", "ok")
 	st, id, res := setup(t, policy.TemplateHostDiscovery)
 	sum := run(t, st, id, res)
@@ -114,6 +121,9 @@ func TestHostDiscoveryTemplateHasNoPortscan(t *testing.T) {
 }
 
 func TestNmapFailureRetriesThenPartial(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
 	log := fakeNmap(t, "../../testdata/nmap/tls.xml", "fail")
 	st, id, res := setup(t, policy.TemplateBasic)
 	sum := run(t, st, id, res)
