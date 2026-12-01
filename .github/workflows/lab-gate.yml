@@ -17,8 +17,8 @@ jobs:
     env:
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}   # optional; speeds up the first (cache-miss) NVD download
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
       - name: Install nmap and nuclei
         run: |
@@ -31,7 +31,7 @@ jobs:
       # the download, before any scan runs, so scan history never leaks from one gate run into the next.
       - name: Restore feed cache
         id: feeds
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.babylon/babylon.db
@@ -43,7 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}   # the cvelistV5 release lookup is rate-limited (403) without it on shared runners
         run: ./babylon update-feeds --only nuclei-templates,kev,epss,nvd,cvelist,exploitdb,metasploit
       - name: Save feed cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.babylon/babylon.db
@@ -63,7 +63,7 @@ jobs:
           python3 deploy/lab/oracle/precision.py --fail-on-inconsistent lab-report.json "$HOME/.babylon/babylon.db"
       - name: Keep the result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lab-result
           path: |
@@ -72,3 +72,28 @@ jobs:
       - name: Stop the lab
         if: always()
         run: ./babylon lab down
+
+  # A scheduled run that fails would otherwise only be seen by someone opening the Actions tab. Open one issue, and
+  # comment on it for later failures instead of opening duplicates. Manual dispatches are not reported (the person
+  # who dispatched one is watching it).
+  report-failure:
+    needs: lab
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the gate-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create gate-failure --color b60205 --repo "$REPO" 2>/dev/null || true
+          existing=$(gh issue list --repo "$REPO" --label gate-failure --state open --json number --jq '.[0].number // empty')
+          msg="The weekly lab gate failed: $RUN_URL (see the failed step and the lab-result artifact)."
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$msg"
+          else
+            gh issue create --repo "$REPO" --label gate-failure --title "Lab gate failed (weekly run)" --body "$msg"
+          fi
