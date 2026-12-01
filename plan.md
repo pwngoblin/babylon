@@ -116,7 +116,7 @@ Tiers decide what gets built. **A** = after G-tracks, in this order. **B** = onl
 | A5 | Edge-device KEV pack: read-only version/exposure checks for Fortinet, Citrix, Ivanti, Palo Alto, Cisco ASA, VMware, Exchange | each with fixtures; verified on real software where possible |
 | A6 | Third-party software on Windows and macOS matched to NVD with a confidence tier | lab fixture host; false-positive rate measured as in A1 |
 | A7 | Settle the Nuclei stall: known-good pinned binary checked by `doctor`, or fewer templates run natively | the 6 Nuclei lab expectations measured |
-| A8 | Parser fuzzing for banners, Nmap XML, TLS, SNMP and SMB replies (was dropped; revived for product security) | fuzz targets run in CI for a fixed time, no panics |
+| A8 | Parser fuzzing for banners, Nmap XML, TLS, SNMP and SMB replies (was dropped; revived for product security) | **done 2026-12-01**: 12 targets, CI smoke job, no panics found (see STATUS for what is not covered) |
 
 ### Tier B: breadth and workflow
 | id | Idea |
