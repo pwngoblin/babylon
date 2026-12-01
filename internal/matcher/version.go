@@ -3,6 +3,7 @@
 package matcher
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -127,6 +128,18 @@ func Compare(a, b string) int {
 		return -1
 	}
 	return 0
+}
+
+var mariaCompatRe = regexp.MustCompile(`^5\.5\.5-(\d+\.\d+\.\d+.*)$`)
+
+// UnwrapMariaDB removes the "5.5.5-" prefix MariaDB servers put in front of their version in the MySQL handshake
+// ("5.5.5-10.5.29" is MariaDB 10.5.29). Without this the version is matched against MariaDB 5.5 and the report
+// fills with CVEs of a release that is not running.
+func UnwrapMariaDB(v string) string {
+	if m := mariaCompatRe.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return v
 }
 
 // CleanVersion extracts the upstream version from an Nmap version string such

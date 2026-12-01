@@ -19,7 +19,7 @@ scan:
   allow_active: true
   ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304"
 thresholds:
-  min_recall: 0.85
+  min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
 
 expected:

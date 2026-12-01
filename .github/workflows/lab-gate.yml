@@ -1,0 +1,42 @@
+name: lab-gate
+# Detection-quality gate: scan the ground-truth lab (deploy/lab) and fail when recall drops below the manifest
+# threshold or any forbidden finding appears. Heavy (starts ~30 containers, downloads feeds), so it runs weekly and on
+# demand, not on every pull request. Dispatch it before merging changes to checks, matching or feeds.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}   # optional; without it the NVD download takes about 25 minutes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - name: Install nmap and nuclei
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nmap
+          go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: go build -o babylon ./cmd/babylon
+      - name: Download detection data
+        run: ./babylon update-feeds --only nuclei-templates,kev,epss,nvd,cvelist,exploitdb,metasploit
+      - name: Start the lab
+        run: ./babylon lab up
+      - name: Scan the lab and score it
+        # exits non-zero below the recall threshold or on any forbidden finding
+        run: ./babylon lab run --json | tee lab-result.json
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: lab-result, path: lab-result.json}
+      - name: Stop the lab
+        if: always()
+        run: ./babylon lab down
