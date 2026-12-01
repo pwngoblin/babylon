@@ -114,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/scans", s.api(s.createScan))
 	mux.HandleFunc("GET /api/scans/{id}", s.api(s.getScan))
 	mux.HandleFunc("GET /api/scans/{id}/report", s.api(s.getReport))
+	mux.HandleFunc("GET /api/scans/{id}/explain", s.api(s.explain))
 	mux.HandleFunc("GET /api/scans/{id}/export", s.api(s.export))
 	mux.HandleFunc("POST /api/scans/{id}/cancel", s.api(s.cancelScan))
 	mux.HandleFunc("POST /api/scans/{id}/resume", s.api(s.resumeScan))

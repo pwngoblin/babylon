@@ -112,7 +112,7 @@ Tiers decide what gets built. **A** = after G-tracks, in this order. **B** = onl
 | A1 | Measure CPE false-positive rate: sample per product, publish the numbers in STATUS | a table of precision per product, with the sample size |
 | A2 | Real-tool oracles in the lab: Debian/Ubuntu/Rocky vs `apt`/`dnf updateinfo`, Trivy or Grype as a cross-check | automated test; mismatches listed |
 | A3 | Lab regression gate in CI: fail on recall drop or any forbidden finding | CI red when a check is removed |
-| A4 | Explain view: per finding (evidence, method, confidence) and per host (why a check did not run) | a finding page and a `scans explain` command |
+| A4 | Explain view: per finding (evidence, method, confidence) and per host (why a check did not run) | **done 2026-12-01** (`scans explain`, API, web panels; see STATUS) |
 | A5 | Edge-device KEV pack: read-only version/exposure checks for Fortinet, Citrix, Ivanti, Palo Alto, Cisco ASA, VMware, Exchange | each with fixtures; verified on real software where possible |
 | A6 | Third-party software on Windows and macOS matched to NVD with a confidence tier | lab fixture host; false-positive rate measured as in A1 |
 | A7 | Settle the Nuclei stall: known-good pinned binary checked by `doctor`, or fewer templates run natively | the 6 Nuclei lab expectations measured |

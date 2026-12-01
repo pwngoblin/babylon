@@ -499,3 +499,27 @@ func contains(list []string, v string) bool {
 	}
 	return false
 }
+
+// Occurrence is one engine's sighting of a finding in a scan, with the evidence it recorded.
+type Occurrence struct {
+	Engine, Ref, Evidence string
+}
+
+// FindingOccurrences returns every engine sighting of a finding in one scan, ordered by engine.
+func (s *Store) FindingOccurrences(ctx context.Context, scanID, findingID int64) ([]Occurrence, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT engine, COALESCE(engine_ref,''), COALESCE(evidence,'') FROM finding_occurrence
+		WHERE scan_id=? AND finding_id=? ORDER BY engine, engine_ref`, scanID, findingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Occurrence
+	for rows.Next() {
+		var o Occurrence
+		if err := rows.Scan(&o.Engine, &o.Ref, &o.Evidence); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
