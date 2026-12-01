@@ -299,3 +299,8 @@ New holdout `ssh-alma-9` (`almalinux:9.1`, port 12308, aarch64; `Dockerfile.rock
 
 ## Lab gate first GitHub run (2026-12-01)
 First dispatch of `lab-gate.yml` (run 46721128819) **failed before scanning anything**: the feed download took 33 min for NVD, then the cvelistV5 release lookup got HTTP 403 (GitHub rate-limits anonymous API calls from shared runner IPs). Fix: the lookup sends the workflow's `GITHUB_TOKEN`, attached only to `https://api.github.com` and only when set (tested against look-alike hosts); the archive download stays anonymous. Not yet verified: a second dispatch. Open: the gate redownloads NVD (~33 min) on every run; caching the database between runs is the obvious next improvement.
+
+## Lab gate green on GitHub (2026-12-01)
+Run 46742122748 (after the token fix, #20) **passed end to end in 44 min**: recall 1.0 (20/20 hit, 7 skipped), 0 forbidden findings, precision check 428 of 485 version matches decidable against CVE descriptions, all correct (0 inconsistent); the other 57 (12%) are undecidable (mostly Apache 2.4.25/2.4.49 and nginx 1.16.0, whose CVE text names no range). Time: feed download 30.5 min, scan 7.5, lab start 2, tool install 3. The NSE rescue pass leaves no marker in the log, so its effect on flakes is still unmeasured.
+
+Speed-up (#21): the gate restores the newest cached `babylon.db` + `nuclei-templates` and runs the existing incremental NVD sync; the cache is saved right after the download and before any scan, so scan history never carries over. Not yet verified: the first run after the merge is a cache miss (full download); the second run shows the real saving (expected ~12-15 min). Cache size against GitHub's 10 GB repo limit is unmeasured. A free `NVD_API_KEY` secret would shorten the cache-miss run.
