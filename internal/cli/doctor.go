@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"babylon/internal/feeds"
 	"babylon/internal/report"
 	"babylon/internal/runner"
+	"babylon/internal/store"
 )
 
 type toolCheck struct {
@@ -69,6 +72,7 @@ func newDoctorCmd() *cobra.Command {
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "[%s] nuclei  self-test: %s\n", mark, detail)
 			}
+			doctorData(cmd.Context(), cmd.OutOrStdout(), home)
 			fmt.Fprintf(cmd.OutOrStdout(), "[info] privileges: %s\n", privilegeNote())
 			if failed {
 				return fmt.Errorf("doctor found problems (see FAIL lines above)")
@@ -76,7 +80,7 @@ func newDoctorCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&home, "home", defaultHome(), "data directory (for the Nuclei self-test templates)")
+	cmd.Flags().StringVar(&home, "home", defaultHome(), "data directory (Nuclei self-test templates and data-health check)")
 	return cmd
 }
 
@@ -115,4 +119,29 @@ func privilegeNote() string {
 		return "running as root: nmap SYN/ARP/UDP scans available"
 	}
 	return "unprivileged: nmap will use sudo if configured, otherwise fall back to connect scans (reduced discovery)"
+}
+
+// doctorData prints the data-health lines. Warnings never make doctor fail: stale data is a risk to report,
+// not a broken installation. The database is only read, and not created when absent.
+func doctorData(ctx context.Context, out io.Writer, home string) {
+	path := filepath.Join(home, "babylon.db")
+	if _, err := os.Stat(path); err != nil {
+		fmt.Fprintf(out, "[warn] data    no database at %s (run babylon update-feeds)\n", path)
+		return
+	}
+	db, err := store.Open(path)
+	if err != nil {
+		fmt.Fprintf(out, "[warn] data    cannot open the database: %v\n", err)
+		return
+	}
+	defer db.Close()
+	hs, err := feeds.CheckHealth(ctx, store.New(db), time.Now())
+	if err != nil {
+		fmt.Fprintf(out, "[warn] data    health check failed: %v\n", err)
+		return
+	}
+	for _, h := range hs {
+		mark := map[string]string{"ok": "ok  ", "warn": "warn", "info": "info"}[h.Level]
+		fmt.Fprintf(out, "[%s] data    %s\n", mark, h.Message)
+	}
 }

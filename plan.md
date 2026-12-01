@@ -48,6 +48,7 @@ Goal: a Nessus `.audit`-style layer, so local checks are data, with fixtures, co
 - Exit: a user YAML rule fires on the lab Ubuntu/Debian/Alpine containers and shows in the per-control report; a malformed rule fails the scan instead of being skipped.
 
 ### G4. Advisory breadth and feed health
+> **G4 first slice 2026-12-01** (template digest and pin, versions per scan in reports, doctor data health, backup/restore; see STATUS). Open: CSAF, Vulnrichment measurement.
 - Nuclei template supply chain (conflict C6): record the template version and date per scan, show it in the report, let `update-feeds` pin to a given checkout, and add a test that the denied-protocol filter still removes `code`, `headless`, `fuzz` and `intrusive` templates from a hostile index.
 - Feed health (ROADMAP 10): feed versions recorded per scan (`scan.feed_versions_json` exists, is unused), `doctor` warns on stale feeds and on low share of CVEs with usable ranges, `babylon backup` for `~/.babylon`.
 - CSAF ingestion (PLAN T3): open vendor advisories where NVD CPE data is poor. Exit as in PLAN: a lab appliance sample gets a vendor-advisory finding that NVD matching missed.

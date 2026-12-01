@@ -404,3 +404,27 @@ func TestReportWithoutSnapshotMakesNoFreshnessClaim(t *testing.T) {
 		t.Fatalf("old scans have no snapshot, got %+v", r.DataWarnings)
 	}
 }
+
+func TestReportListsDataSourcesWithVersions(t *testing.T) {
+	st, id := seed(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Format(time.RFC3339)
+	st.SetFeed(ctx, store.FeedInfo{Name: "kev", Version: "2026.11.30", FetchedAt: now, Count: 5})
+	st.SetFeed(ctx, store.FeedInfo{Name: "nuclei-templates", Version: "2026-11-30+abc123def456", FetchedAt: now, Count: 14000})
+	st.SetFeed(ctx, store.FeedInfo{Name: "apple:26.7.3", Version: "2026-11-09", FetchedAt: now, Count: 8})
+	if err := st.SnapshotFeeds(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := Build(ctx, st, id, "normal")
+	var md, html bytes.Buffer
+	WriteMarkdown(&md, r)
+	WriteHTML(&html, r)
+	for name, out := range map[string]string{"md": md.String(), "html": html.String()} {
+		if !strings.Contains(out, "nuclei-templates 2026-11-30") || !strings.Contains(out, "abc123def456") || !strings.Contains(out, "kev 2026.11.30") {
+			t.Errorf("%s: data sources missing", name)
+		}
+		if strings.Contains(out, "apple:26.7.3") {
+			t.Errorf("%s: per-release sub-feed leaked into the report", name)
+		}
+	}
+}

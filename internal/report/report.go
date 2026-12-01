@@ -34,6 +34,9 @@ type Report struct {
 	// "no vulnerabilities", so it is reported as loudly as a failed login.
 	DataWarnings []feeds.Freshness `json:"data_warnings,omitempty"`
 	Triaged      []Triaged         `json:"triaged,omitempty"`
+	// DataSources is the feed snapshot the scan started with (version, record count, fetch time), so a report can be
+	// explained months later. Per-release sub-feeds (apple:x.y, msrc:YYYY-Mon) are left out.
+	DataSources []store.FeedSnap `json:"data_sources,omitempty"`
 	// Compliance is set by AttachCompliance when a framework was requested.
 	Compliance *compliance.Report `json:"compliance,omitempty"`
 }
@@ -209,6 +212,7 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		}
 	}
 	r.DataWarnings = DataWarnings(ctx, st, id)
+	r.DataSources = DataSources(ctx, st, id)
 	for _, sv := range svcs {
 		if sv.State != "open" {
 			continue
@@ -323,6 +327,13 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	}
 	fmt.Fprintf(&b, "- **Report generated:** %s (accuracy: %s)\n\n", r.GeneratedAt, r.Scan.Accuracy)
 
+	if len(r.DataSources) > 0 {
+		var parts []string
+		for _, d := range r.DataSources {
+			parts = append(parts, mdInline(sourceLabel(d)))
+		}
+		fmt.Fprintf(&b, "- **Data sources at scan start:** %s\n\n", strings.Join(parts, "; "))
+	}
 	for _, d := range r.DataWarnings {
 		fmt.Fprintf(&b, "> **Data warning:** %s. An empty result is not proof of a clean host.\n\n", mdInline(d.Message))
 	}
@@ -570,6 +581,35 @@ func writeComplianceMD(b *strings.Builder, c *compliance.Report) {
 		fmt.Fprintf(b, "\nChecks that ran but map to no control in this framework: %s.\n", cell(strings.Join(c.Unmapped, ", ")))
 	}
 	b.WriteString("\n")
+}
+
+// DataSources returns the scan's feed snapshot without per-release sub-feeds; nil for scans that predate snapshots.
+func DataSources(ctx context.Context, st *store.Store, id int64) []store.FeedSnap {
+	snap, ok, err := st.ScanFeeds(ctx, id)
+	if err != nil || !ok {
+		return nil
+	}
+	var out []store.FeedSnap
+	for _, f := range snap {
+		if strings.HasPrefix(f.Name, "apple:") || strings.HasPrefix(f.Name, "msrc:") {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// sourceLabel is one data source as a short human string: name, version, records, fetch date.
+func sourceLabel(f store.FeedSnap) string {
+	s := f.Name
+	if f.Version != "" {
+		s += " " + f.Version
+	}
+	s += fmt.Sprintf(" (%d records", f.Records)
+	if len(f.FetchedAt) >= 10 {
+		s += ", fetched " + f.FetchedAt[:10]
+	}
+	return s + ")"
 }
 
 // DataWarnings evaluates the feed snapshot a scan took at start. Scans from before snapshots existed get no

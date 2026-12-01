@@ -4,6 +4,8 @@ package feeds
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -28,13 +30,16 @@ type Options struct {
 	Home         string
 	Only         []string
 	TemplatesDir string
-	NoDownload   bool
-	OSV          []string
-	NVDPages     int
-	CVEYear      int
-	MSRCMonths   int
-	AppleMonths  int
-	Status       bool
+	// TemplatesExpect pins the checkout: a digest (or prefix, at least 8 hex chars) printed by an earlier update. The
+	// index is not replaced when the checkout on disk has a different digest. Use with NoDownload.
+	TemplatesExpect string
+	NoDownload      bool
+	OSV             []string
+	NVDPages        int
+	CVEYear         int
+	MSRCMonths      int
+	AppleMonths     int
+	Status          bool
 }
 
 // DefaultOptions returns the options `babylon update-feeds` uses when no flag is given.
@@ -324,10 +329,56 @@ func updateNuclei(ctx context.Context, out io.Writer, st *store.Store, o Options
 	if parsed == 0 {
 		return fmt.Errorf("no templates found under %s", dir)
 	}
-	if err := st.ReplaceNucleiIndex(ctx, time.Now().UTC().Format("2006-01-02"), tpls); err != nil {
+	digest := TemplateDigest(dir, tpls)
+	if o.TemplatesExpect != "" {
+		if err := checkPin(o.TemplatesExpect, digest); err != nil {
+			return err
+		}
+	}
+	version := time.Now().UTC().Format("2006-01-02") + "+" + digest[:12]
+	if err := st.ReplaceNucleiIndex(ctx, version, tpls); err != nil {
 		return err
 	}
+	fmt.Fprintf(out, "Template checkout digest %s (pin with --templates-expect %s)\n", digest[:12], digest[:12])
 	fmt.Fprintf(out, "Indexed %d templates (%d skipped) in %s\n", parsed, skipped, time.Since(start).Round(time.Millisecond))
+	return nil
+}
+
+// TemplateDigest identifies the exact template set: the checkout's own .checksum manifest when Nuclei wrote
+// one (path and content hash of every template), otherwise the sorted path and id of every indexed template.
+func TemplateDigest(dir string, tpls []store.NucleiTemplate) string {
+	h := sha256.New()
+	if b, err := os.ReadFile(filepath.Join(dir, ".checksum")); err == nil && len(b) > 0 {
+		h.Write([]byte("checksum\n"))
+		// the manifest holds absolute paths; hash relative entries so a moved checkout keeps its identity
+		for _, e := range strings.Split(string(b), ";") {
+			if i := strings.LastIndexByte(e, ','); i > 0 {
+				p := e[:i]
+				if rel, err := filepath.Rel(dir, p); err == nil && !strings.HasPrefix(rel, "..") {
+					p = rel
+				}
+				fmt.Fprintf(h, "%s,%s\n", p, e[i+1:])
+			}
+		}
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	lines := make([]string, 0, len(tpls))
+	for _, t := range tpls {
+		lines = append(lines, t.Path+"|"+t.ID+"|"+t.Severity)
+	}
+	sort.Strings(lines)
+	h.Write([]byte("index\n" + strings.Join(lines, "\n")))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func checkPin(expect, digest string) error {
+	expect = strings.ToLower(strings.TrimSpace(expect))
+	if len(expect) < 8 {
+		return fmt.Errorf("--templates-expect needs at least 8 hex characters")
+	}
+	if !strings.HasPrefix(digest, expect) {
+		return fmt.Errorf("template checkout digest %s does not match the pinned %s: the index was not replaced", digest[:12], expect)
+	}
 	return nil
 }
 

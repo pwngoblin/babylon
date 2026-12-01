@@ -39,6 +39,7 @@ Use --no-download with --templates-dir to index an existing Nuclei checkout offl
 	f := cmd.Flags()
 	f.StringVar(&o.Home, "home", o.Home, "data directory")
 	f.StringSliceVar(&o.Only, "only", nil, "limit to these feeds ("+strings.Join(feeds.All, ", ")+")")
+	f.StringVar(&o.TemplatesExpect, "templates-expect", "", "pin the Nuclei template checkout to this digest (printed by an earlier update); refuse to index a different one (use with --no-download)")
 	f.StringVar(&o.TemplatesDir, "templates-dir", "", "use this nuclei-templates checkout instead of <home>/nuclei-templates")
 	f.BoolVar(&o.NoDownload, "no-download", false, "index only; do not contact the network")
 	f.StringSliceVar(&o.OSV, "osv-ecosystems", o.OSV, "OSV ecosystems to fetch")
