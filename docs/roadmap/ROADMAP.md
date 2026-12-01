@@ -15,7 +15,7 @@ Rule for every item: non-destructive by default, opt-in flags for anything intru
 7. **Device identification.** Name the device (router, camera, NAS) from service and banner evidence, and use it to gate checks. UPnP/ONVIF/RTSP checks only as read-only infrastructure probes. (The plain-language home mode is dropped.)
 8. **More native checks.** IKE aggressive mode, RabbitMQ/AMQP, Cassandra, DNS zone transfer, printers (JetDirect/IPP).
 9. **macOS audit: Homebrew packages.** Match installed Homebrew formulae against advisory data (no OSV ecosystem exists; needs a CPE-style match with a confidence tier).
-10. **Feed health and database backup.** `doctor` warns when feeds are stale; record feed versions in each scan; one command to back up or move `~/.babylon`.
+10. ~~Feed health and database backup~~ built: `doctor` and scans warn on stale feeds, each scan records feed versions, `babylon backup` / `restore` (see STATUS-LOG).
 11. **Faster scans.** Only run `ssl-*` scripts where TLS is plausible (they hang about 30 s on non-TLS ports today); smarter template selection.
 12. **Containers and lockfiles on audited hosts.** Trivy-style matching on images and `package-lock`/`go.sum`/`requirements.txt` found over SSH.
 

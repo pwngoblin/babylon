@@ -19,7 +19,8 @@ git clone https://github.com/pwngoblin/babylon
 cd babylon
 go build -o babylon ./cmd/babylon
 ./babylon doctor          # checks your tools
-./babylon update-feeds    # downloads vulnerability data (first run is slow, ~30 min)
+./babylon update-feeds    # downloads vulnerability data (first run is slow, ~30 min; a free NVD_API_KEY makes it much faster)
+./babylon update-feeds --status   # what is indexed and how old it is
 ```
 
 ## Use
@@ -35,6 +36,15 @@ Or use the CLI:
 ./babylon serve                               # web UI (open the link it prints)
 ./babylon scans list                          # past scans
 ./babylon scans export 3 --format html -o report.html    # also: md, json, csv, pdf
+```
+
+Understand a result and keep your data:
+
+```
+./babylon scans explain 3 --finding 42        # how it was found, how sure, what would settle any doubt
+./babylon scans explain 3 --host 10.0.0.5     # what ran on a host, and why other checks did not
+./babylon backup ~/babylon-backup.tar.gz      # database, host pins, scope, notify config, check packs
+./babylon restore ~/babylon-backup.tar.gz     # into an empty data directory (never overwrites)
 ```
 
 Scan a Linux server **with a login** for much better results (finds missing patches exactly, plus config problems):
@@ -101,9 +111,9 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 
   | Area | State |
   |---|---|
-  | Network scan, 101 checks (47 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 19/19 expected findings, 0 false positives (`babylon lab run`) |
-  | Linux audit over SSH (Debian, Ubuntu, Alpine) | verified against real containers |
+  | Network scan, 101 checks (47 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
+  | Linux audit over SSH (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux) | verified against real containers and each distro's own security tooling (e.g. 49/49 on AlmaLinux 9.1; four holdout images the matcher was not tuned on) |
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
-  | Windows (WinRM), macOS (SSH), RHEL-family audits, UDP stage | **experimental**: tested against fakes and mocks, not real hosts |
+  | Windows (WinRM), macOS (SSH), UDP stage | **experimental**: tested against fakes and mocks, not real hosts |
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md) · [status](docs/roadmap/STATUS.md) · [docs index](docs/README.md) · [roadmap](docs/roadmap/ROADMAP.md) · [known issues](docs/known-issues.md) · [changelog](CHANGELOG.md) · License: Apache-2.0
