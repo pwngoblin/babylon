@@ -27,6 +27,8 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: go build -o babylon ./cmd/babylon
       - name: Download detection data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # the cvelistV5 release lookup is rate-limited (403) without it on shared runners
         run: ./babylon update-feeds --only nuclei-templates,kev,epss,nvd,cvelist,exploitdb,metasploit
       - name: Start the lab
         run: ./babylon lab up
