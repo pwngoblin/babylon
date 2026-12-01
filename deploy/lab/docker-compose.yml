@@ -93,27 +93,27 @@ services:
     command: ["-p", "-s", "pub;/share;yes;no;yes"]
     ports: ["127.0.0.1:445:445", "127.0.0.1:139:139"]
 
-  # ---- credentialed-audit targets: old OS images with sshd (user audit / labpass123) ----
+  # ---- credentialed-audit targets (each can get its own loopback address, see aliases.sh; default 127.0.0.1): old OS images with sshd (user audit / labpass123) ----
   ssh-ubuntu:
     build: {context: ssh, dockerfile: Dockerfile.ubuntu}
-    ports: ["127.0.0.1:12301:22"]
+    ports: ["${LAB_SSH_UBUNTU_ADDR:-127.0.0.1}:12301:22"]
   ssh-debian:
     build: {context: ssh, dockerfile: Dockerfile.debian}
-    ports: ["127.0.0.1:12302:22"]
+    ports: ["${LAB_SSH_DEBIAN_ADDR:-127.0.0.1}:12302:22"]
   ssh-alpine:
     build: {context: ssh, dockerfile: Dockerfile.alpine}
-    ports: ["127.0.0.1:12303:22"]
+    ports: ["${LAB_SSH_ALPINE_ADDR:-127.0.0.1}:12303:22"]
   ssh-rocky:
     build: {context: ssh, dockerfile: Dockerfile.rocky}
-    ports: ["127.0.0.1:12304:22"]
+    ports: ["${LAB_SSH_ROCKY_ADDR:-127.0.0.1}:12304:22"]
 
   # ---- V1 holdout images: older pinned bases the audit rules and advisory matching were never tuned on ----
   ssh-ubuntu-jammy:
     build: {context: ssh, dockerfile: Dockerfile.ubuntu, args: {BASE: "ubuntu:jammy-20230126"}}
-    ports: ["127.0.0.1:12305:22"]
+    ports: ["${LAB_SSH_UBUNTU_JAMMY_ADDR:-127.0.0.1}:12305:22"]
   ssh-debian-old:
     build: {context: ssh, dockerfile: Dockerfile.debian, args: {BASE: "debian:bookworm-20230904"}}
-    ports: ["127.0.0.1:12306:22"]
+    ports: ["${LAB_SSH_DEBIAN_OLD_ADDR:-127.0.0.1}:12306:22"]
   ssh-alpine-316:
     build: {context: ssh, dockerfile: Dockerfile.alpine, args: {BASE: "alpine:3.16.0"}}
-    ports: ["127.0.0.1:12307:22"]
+    ports: ["${LAB_SSH_ALPINE_316_ADDR:-127.0.0.1}:12307:22"]
