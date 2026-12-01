@@ -107,3 +107,22 @@ func TestRestoreRejectsTraversal(t *testing.T) {
 		t.Fatal("file escaped the data directory")
 	}
 }
+
+func TestRestoreRefusesAnOversizedEntry(t *testing.T) {
+	old := maxRestoreFile
+	maxRestoreFile = 16
+	defer func() { maxRestoreFile = old }()
+	arc := filepath.Join(t.TempDir(), "big.tgz")
+	f, _ := os.Create(arc)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	body := make([]byte, 64)
+	tw.WriteHeader(&tar.Header{Name: "babylon.db", Mode: 0o600, Size: int64(len(body)), Typeflag: tar.TypeReg})
+	tw.Write(body)
+	tw.Close()
+	gz.Close()
+	f.Close()
+	if _, err := Restore(arc, filepath.Join(t.TempDir(), "h")); err == nil {
+		t.Fatal("an entry over the limit was restored")
+	}
+}

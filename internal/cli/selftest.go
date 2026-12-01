@@ -36,7 +36,7 @@ func nucleiSelfTest(ctx context.Context, templatesDir string, deadline time.Dura
 	if err != nil {
 		return "could not open a local test port: " + err.Error(), true, false
 	}
-	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>babylon selftest</html>") })}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>babylon selftest</html>") })}
 	go srv.Serve(l)
 	defer srv.Close()
 
