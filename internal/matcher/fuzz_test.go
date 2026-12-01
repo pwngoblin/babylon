@@ -10,6 +10,7 @@ func FuzzVersions(f *testing.F) {
 	f.Fuzz(func(t *testing.T, a, b string) {
 		CleanVersion(a)
 		ImpreciseVersion(a)
+		UnwrapMariaDB(a)
 		x := Compare(a, b)
 		if y := Compare(b, a); x != -y {
 			t.Fatalf("Compare(%q,%q)=%d but reverse=%d", a, b, x, y)
