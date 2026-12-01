@@ -166,7 +166,7 @@ Rocky 8 vs its own `dnf` oracle: 37/37 with a fresh feed, 36/37 with a 5-day-old
 - **D2 original text:** the report and the CLI summary must show feed age and warn when a feed relevant to the scan is older than a threshold; a stale feed currently looks identical to "no vulnerabilities". Raises the priority of the G4 feed-health item.
 - **D3 (usability), done 2026-11-30:** group package findings by source package so `python3`, `python3-libs` and `platform-python` are one root cause.
 - **D4 (lab only):** give each lab SSH host a distinct address so identical CVEs on two lab hosts stay separate findings (Linux can use 127.0.0.x; macOS needs `ifconfig lo0 alias`).
-V1 follow-ups done 2026-12-01 (Debian, Ubuntu, Alpine plus three holdout images; table and defects D5, Ubuntu Pro in STATUS). Still open: D4 (distinct lab addresses), D5 (stale finding text after package upgrades), RHEL-family holdout, kernel and container-runtime packages.
+V1 follow-ups done 2026-12-01 (Debian, Ubuntu, Alpine plus three holdout images; table and defects D5, Ubuntu Pro in STATUS). D5 (stale finding text after package upgrades) fixed 2026-12-01 for audit findings. Still open: D4 (distinct lab addresses), RHEL-family holdout, kernel and container-runtime packages.
 
 ### Order
 V1 (no new hardware, closes the RHEL gap) -> V6 and V5 (real hosts, closes G5) -> V2 -> V3 via QEMU if you have no x86 machine -> V4/V7 if you can provide x86 hardware.

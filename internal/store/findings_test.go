@@ -111,3 +111,66 @@ func TestKBAndCheckRuns(t *testing.T) {
 		t.Fatalf("counts=%v", c)
 	}
 }
+
+func TestPackageFindingTextFollowsTheScanThatSawIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "credentialed", []string{"x"}, map[string]any{})
+	b, _ := s.CreateScan(ctx, "b", "credentialed", []string{"x"}, map[string]any{})
+	c, _ := s.CreateScan(ctx, "c", "credentialed", []string{"x"}, map[string]any{})
+	fp := correlate.Fingerprint("10.0.0.5", 0, "pkg:openssl", []string{"CVE-2026-1"}, "pkg:USN-1")
+	rec := func(scan int64, ver string) {
+		t.Helper()
+		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Title: "CVE-2026-1: openssl " + ver,
+			Family: "Outdated package", Severity: "high", Synopsis: "Installed openssl " + ver, Remediation: "Upgrade openssl from " + ver,
+			Confidence: model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:USN-1",
+			Product: "openssl", Version: ver, Evidence: "installed " + ver}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec(a, "1.0")
+	rec(b, "1.1") // upgraded, still affected by the later fix
+	rec(c, "1.1")
+	title := func(scan int64) string {
+		t.Helper()
+		rows, err := s.ListFindings(ctx, scan, "")
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("scan %d: %v %v", scan, err, rows)
+		}
+		r := rows[0]
+		if r.Version == "" || r.Synopsis == "" || r.Remediation == "" {
+			t.Fatalf("scan %d fields: %+v", scan, r)
+		}
+		return r.Title + "|" + r.Version + "|" + r.Remediation
+	}
+	if got := title(a); got != "CVE-2026-1: openssl 1.0|1.0|Upgrade openssl from 1.0" {
+		t.Errorf("first scan: %s", got)
+	}
+	if got := title(b); got != "CVE-2026-1: openssl 1.1|1.1|Upgrade openssl from 1.1" {
+		t.Errorf("second scan shows stale text: %s", got)
+	}
+	if got := title(c); got != "CVE-2026-1: openssl 1.1|1.1|Upgrade openssl from 1.1" {
+		t.Errorf("third scan: %s", got)
+	}
+	// the finding is still one finding: identity and history are untouched
+	var n int
+	s.DB.QueryRow(`SELECT COUNT(*) FROM finding`).Scan(&n)
+	if n != 1 {
+		t.Errorf("findings = %d", n)
+	}
+	refs, _ := s.FindingRefs(ctx, b)
+	if len(refs) != 1 || refs[0].Title != "CVE-2026-1: openssl 1.1" {
+		t.Errorf("refs: %+v", refs)
+	}
+	// other engines are never snapshotted (several engines legitimately share one finding row)
+	fp2 := correlate.Fingerprint("10.0.0.5", 80, "tcp", []string{"CVE-2026-2"}, "x")
+	for i, scan := range []int64{a, b} {
+		title := []string{"Apache 2.4.49", "Apache 2.4.50"}[i]
+		s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp2, Address: "10.0.0.5", Port: 80, Proto: "tcp", Title: title,
+			Severity: "high", Confidence: model.ConfFirm, Detection: "version", Engine: "cpematch", EngineRef: "nvd", Product: "apache", Version: title})
+	}
+	s.DB.QueryRow(`SELECT COUNT(*) FROM finding_snapshot`).Scan(&n)
+	if n != 2 { // scans b and c of the audit finding; none for the cpematch finding
+		t.Errorf("snapshots = %d, want 2 (audit finding in scans b and c only)", n)
+	}
+}

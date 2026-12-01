@@ -72,8 +72,9 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			curCVSS                  sql.NullFloat64
 			curVec                   sql.NullString
 		)
-		err = tx.QueryRow(`SELECT id,severity,confidence,COALESCE(description,''),synopsis,remediation,solution_type,cvss_score,cvss_vector,detection
-			FROM finding WHERE fingerprint=?`, f.Fingerprint).Scan(&fid, &curSev, &curConf, &curDesc, &curSyn, &curRem, &curSol, &curCVSS, &curVec, &curDet)
+		var curTitle, curVer string
+		err = tx.QueryRow(`SELECT id,severity,confidence,COALESCE(description,''),synopsis,remediation,solution_type,cvss_score,cvss_vector,detection,title,COALESCE(version,'')
+			FROM finding WHERE fingerprint=?`, f.Fingerprint).Scan(&fid, &curSev, &curConf, &curDesc, &curSyn, &curRem, &curSol, &curCVSS, &curVec, &curDet, &curTitle, &curVer)
 		switch {
 		case err == sql.ErrNoRows:
 			r, err := tx.Exec(`INSERT INTO finding(fingerprint,asset_id,port,proto,title,family,severity,cvss_score,cvss_vector,epss,
@@ -105,6 +106,14 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			if (curDet == "version" && f.Detection == "behaviour" && model.ConfidenceRank(f.Confidence) >= firm) ||
 				(curDet == "behaviour" && f.Detection == "version" && model.ConfidenceRank(curConf) >= firm) {
 				conf = model.ConfConfirmed
+			}
+			// Package findings name the installed version in their text. If this scan saw a different version than
+			// the one stored (the host was upgraded and is still affected), keep this scan's text for this scan only.
+			if f.Engine == "audit" && f.Version != "" && (f.Version != curVer || f.Title != curTitle) {
+				if _, err := tx.Exec(`INSERT OR IGNORE INTO finding_snapshot(finding_id,scan_id,title,synopsis,description,remediation,product,version)
+					VALUES(?,?,?,?,?,?,?,?)`, fid, scanID, f.Title, nullable(f.Synopsis), nullable(f.Description), nullable(f.Remediation), nullable(f.Product), nullable(f.Version)); err != nil {
+					return err
+				}
 			}
 			if f.Product != "" {
 				if _, err := tx.Exec(`UPDATE finding SET product=COALESCE(product,?), version=COALESCE(version,?) WHERE id=?`, f.Product, nullable(f.Version), fid); err != nil {
@@ -216,12 +225,14 @@ type FindingRow struct {
 // minConfidence ("" = everything is returned; nothing is ever deleted by
 // filtering). Order: severity, KEV, CVSS, then host.
 func (s *Store) ListFindings(ctx context.Context, scanID int64, minConfidence string) ([]FindingRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, a.address, COALESCE(f.port,0), COALESCE(f.proto,''), f.title, COALESCE(f.family,''),
-		f.severity, f.cvss_score, f.kev, COALESCE(f.synopsis,''), COALESCE(f.description,''), COALESCE(f.remediation,''),
-		f.confidence, f.detection, f.epss, COALESCE(f.product,''), COALESCE(f.version,''), COALESCE(f.exploit_sources,''),
+	// A snapshot, when present, is this scan's own text for the finding (see migration 14).
+	rows, err := s.DB.QueryContext(ctx, `SELECT f.id, a.address, COALESCE(f.port,0), COALESCE(f.proto,''), COALESCE(sn.title,f.title), COALESCE(f.family,''),
+		f.severity, f.cvss_score, f.kev, COALESCE(sn.synopsis,f.synopsis,''), COALESCE(sn.description,f.description,''), COALESCE(sn.remediation,f.remediation,''),
+		f.confidence, f.detection, f.epss, COALESCE(sn.product,f.product,''), COALESCE(sn.version,f.version,''), COALESCE(f.exploit_sources,''),
 		t.status, t.reason, t.created_at, t.expires_at, a.criticality
 		FROM finding f JOIN asset a ON a.id=f.asset_id LEFT JOIN triage t ON t.finding_id=f.id
-		WHERE f.id IN (SELECT finding_id FROM finding_occurrence WHERE scan_id=?)`, scanID)
+		LEFT JOIN finding_snapshot sn ON sn.finding_id=f.id AND sn.scan_id=?
+		WHERE f.id IN (SELECT finding_id FROM finding_occurrence WHERE scan_id=?)`, scanID, scanID)
 	if err != nil {
 		return nil, err
 	}
@@ -461,9 +472,10 @@ type FindingRef struct {
 
 // FindingRefs lists every finding occurrence in a scan with its producing check.
 func (s *Store) FindingRefs(ctx context.Context, scanID int64) ([]FindingRef, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT a.address, o.engine, o.engine_ref, f.title, f.severity
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.address, o.engine, o.engine_ref, COALESCE(sn.title,f.title), f.severity
 		FROM finding_occurrence o JOIN finding f ON f.id=o.finding_id JOIN asset a ON a.id=f.asset_id
-		WHERE o.scan_id=? ORDER BY a.address, f.title`, scanID)
+		LEFT JOIN finding_snapshot sn ON sn.finding_id=f.id AND sn.scan_id=o.scan_id
+		WHERE o.scan_id=? ORDER BY a.address, 4`, scanID)
 	if err != nil {
 		return nil, err
 	}
