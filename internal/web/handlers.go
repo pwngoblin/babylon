@@ -146,6 +146,40 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, rep)
 }
 
+// explain answers "why should I believe this finding" (?finding=ID) and "why did a check not run" (?host=ADDR).
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	id, err := scanID(r)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	acc := s.app.Accuracy(r.Context(), id)
+	q := r.URL.Query()
+	switch {
+	case q.Get("finding") != "":
+		fid, err := strconv.ParseInt(q.Get("finding"), 10, 64)
+		if err != nil || fid <= 0 {
+			writeErr(w, 400, "invalid finding id")
+			return
+		}
+		e, err := report.ExplainFinding(r.Context(), s.app.St, id, fid, acc)
+		if err != nil {
+			writeErr(w, 404, err.Error())
+			return
+		}
+		writeJSON(w, 200, e)
+	case q.Get("host") != "":
+		e, err := report.ExplainHost(r.Context(), s.app.St, id, q.Get("host"), acc)
+		if err != nil {
+			writeErr(w, 404, err.Error())
+			return
+		}
+		writeJSON(w, 200, e)
+	default:
+		writeErr(w, 400, "give ?finding=<id> or ?host=<address>")
+	}
+}
+
 func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	id, err := scanID(r)
 	if err != nil {

@@ -441,7 +441,7 @@ async function scanView(id, tab) {
       if (!items.length) { list.append(el('div', { class: 'card muted' }, 'No findings match.')); return; }
       const tbody = el('tbody');
       for (const f of items) {
-        const detail = el('tr', { class: 'detail', hidden: true }, el('td', { colspan: 6 }, findingDetail(f)));
+        const detail = el('tr', { class: 'detail', hidden: true }, el('td', { colspan: 6 }, findingDetail(f, rep.scan.id)));
         const row = el('tr', { class: 'click', tabindex: 0, 'aria-expanded': 'false' },
           el('td', {}, sevChip(f.severity)),
           el('td', {}, f.title, f.possible ? el('span', { class: 'badge s-partial', style: 'margin-left:8px' }, 'possible') : null),
@@ -495,7 +495,7 @@ async function scanView(id, tab) {
       })));
   }
 
-  function findingDetail(f) {
+  function findingDetail(f, scanId) {
     const sec = (h, v) => v ? [el('h4', {}, h), el('p', {}, v)] : [];
     return el('div', {},
       ...sec('Synopsis', f.synopsis), ...sec('Description', f.description), ...sec('Remediation', f.remediation),
@@ -503,7 +503,49 @@ async function scanView(id, tab) {
       (f.cve_ids || []).length ? [el('h4', {}, 'CVE'), el('p', {}, ...f.cve_ids.flatMap((c, i) => [i ? ', ' : '', cveLink(c)]))] : null,
       f.evidence ? [el('h4', {}, 'Evidence'), el('pre', {}, f.evidence)] : null,
       f.triage_note ? el('div', { class: 'alert warn' }, f.triage_note) : null,
+      f.id && scanId ? explainFinding(scanId, f.id) : null,
       f.id ? triageForm(f) : null);
+  }
+
+  // Lazy "how do you know?" panel: how the finding was found, why this confidence, the raw evidence.
+  function explainFinding(scanId, findingId) {
+    const body = el('div', { style: 'margin-top:8px' }, el('span', { class: 'muted' }, 'Loading…'));
+    const box = el('details', { style: 'margin-top:10px' }, el('summary', {}, 'How do you know this?'), body);
+    let loaded = false;
+    box.addEventListener('toggle', async () => {
+      if (!box.open || loaded) return;
+      loaded = true;
+      try {
+        const e = await api('/api/scans/' + scanId + '/explain?finding=' + findingId);
+        const list = (h, items) => items && items.length ? [el('h4', {}, h), el('ul', {}, items.map(x => el('li', {}, x)))] : [];
+        clear(body);
+        body.append(...list('How it was found', (e.found_by || []).map(m => m.how)), ...list('Why this confidence', e.why_this_confidence),
+          ...list('Caveats', e.caveats), ...list('What would settle it', e.what_would_settle_it),
+          ...(e.also_seen || []).length ? list('Also seen from the network', e.also_seen.map(a => 'port ' + a.port + '/' + a.proto + ': ' + a.title + ' (' + a.confidence + ')')) : []);
+      } catch (err) { clear(body); body.append(el('div', { class: 'alert error' }, err.message)); }
+    });
+    return box;
+  }
+
+  // Per host: what ran and why checks did not run, grouped by whether it matters.
+  function explainHost(scanId, address) {
+    const body = el('div', { style: 'margin-top:8px' }, el('span', { class: 'muted' }, 'Loading…'));
+    const box = el('details', { style: 'margin-top:10px' }, el('summary', {}, 'What was checked, and why some checks did not run'), body);
+    const titles = { no_access: 'Could not be assessed: host data was not readable', no_data: 'Could not be assessed: vulnerability data is missing', safety: 'Not run on purpose (safety limits)', dependency: 'Not run: a check it depends on did not run', other: 'Not run (other reasons)', not_applicable: 'Not applicable to this host' };
+    let loaded = false;
+    box.addEventListener('toggle', async () => {
+      if (!box.open || loaded) return;
+      loaded = true;
+      try {
+        const e = await api('/api/scans/' + scanId + '/explain?host=' + encodeURIComponent(address));
+        clear(body);
+        body.append(el('p', {}, e.checks_ran + ' checks ran, ' + e.checks_skipped + ' skipped, ' + e.checks_errored + ' errored; ' + e.findings + ' findings.'),
+          ...(e.notes || []).concat(e.warnings || []).map(n => el('div', { class: 'alert warn' }, n)),
+          ...(e.not_run || []).map(n => el('div', { style: 'margin-top:8px' }, el('b', {}, titles[n.category] || n.category), el('div', {}, n.reason), el('div', { class: 'muted mono' }, n.checks.join(', ')))),
+          ...(e.errors || []).map(n => el('div', { class: 'alert error' }, 'Error: ' + n.reason + ' (' + n.checks.join(', ') + ')')));
+      } catch (err) { clear(body); body.append(el('div', { class: 'alert error' }, err.message)); }
+    });
+    return box;
   }
 
   // Lets a person mark a finding as accepted risk (with an expiry) or a false positive.
@@ -528,7 +570,8 @@ async function scanView(id, tab) {
       el('div', { class: 'row between' }, el('b', { class: 'mono' }, h.address + (h.hostnames && h.hostnames.length ? '  (' + h.hostnames.join(', ') + ')' : '')), el('span', { class: 'muted' }, h.os || '')),
       h.services.length ? el('div', { class: 'table-wrap', style: 'margin-top:8px' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Port', 'Service', 'Product / version', 'TLS'].map(x => el('th', {}, x)))),
         el('tbody', {}, h.services.map(s => el('tr', {}, el('td', { class: 'mono' }, s.port + '/' + s.proto), el('td', {}, s.name || ''), el('td', {}, ((s.product || '') + ' ' + (s.version || '')).trim()),
-          el('td', {}, (s.tls_issues || []).map(i => el('div', { class: 'muted' }, '⚠ ' + i)))))))) : el('p', { class: 'muted' }, 'No open services.'))));
+          el('td', {}, (s.tls_issues || []).map(i => el('div', { class: 'muted' }, '⚠ ' + i)))))))) : el('p', { class: 'muted' }, 'No open services.'),
+      explainHost(rep.scan.id, h.address))));
   }
 
   function coverageTab(rep, jobs) {

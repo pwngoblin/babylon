@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -133,6 +134,80 @@ func newScansCmd() *cobra.Command {
 	exp.Flags().StringVar(&accuracy, "accuracy", "", "override the scan's report accuracy (normal or avoid-false-alarms)")
 	exp.Flags().StringVar(&comp, "compliance", "", "add a per-control section: nist-800-53, pci-dss-4 or iso-27001")
 	cmd.AddCommand(exp)
+
+	var exFinding int64
+	var exHost, exAcc string
+	var exJSON bool
+	ex := &cobra.Command{
+		Use:   "explain <id>",
+		Short: "Explain a finding (how found, how sure, why) or a host (what was checked and why checks did not run)",
+		Long: `With --finding <finding id> (the id shown in reports and 'scans show'), explains how Babylon found it, why it
+has its confidence, the raw evidence and what would settle any doubt. With --host <address>, lists what ran on
+that host and groups the checks that did not run by reason, separating "not applicable" from "could not be
+assessed". With neither, explains every live host.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			id, err := parseID(args[0])
+			if err != nil {
+				return err
+			}
+			a, err := open()
+			if err != nil {
+				return err
+			}
+			defer a.Close()
+			acc := exAcc
+			if acc == "" {
+				acc = a.Accuracy(c.Context(), id)
+			}
+			out := c.OutOrStdout()
+			if exFinding != 0 {
+				e, err := report.ExplainFinding(c.Context(), a.St, id, exFinding, acc)
+				if err != nil {
+					return err
+				}
+				if exJSON {
+					return json.NewEncoder(out).Encode(e)
+				}
+				report.WriteExplainFinding(out, e)
+				return nil
+			}
+			hosts := []string{exHost}
+			if exHost == "" {
+				r, err := report.Build(c.Context(), a.St, id, acc)
+				if err != nil {
+					return err
+				}
+				hosts = nil
+				for _, h := range r.Hosts {
+					hosts = append(hosts, h.Address)
+				}
+			}
+			var all []*report.HostExplanation
+			for _, h := range hosts {
+				e, err := report.ExplainHost(c.Context(), a.St, id, h, acc)
+				if err != nil {
+					return err
+				}
+				all = append(all, e)
+			}
+			if exJSON {
+				return json.NewEncoder(out).Encode(all)
+			}
+			for i, e := range all {
+				if i > 0 {
+					fmt.Fprintln(out)
+				}
+				report.WriteExplainHost(out, e)
+			}
+			return nil
+		},
+	}
+	ex.Flags().Int64Var(&exFinding, "finding", 0, "finding id to explain")
+	ex.Flags().StringVar(&exHost, "host", "", "host address to explain")
+	ex.Flags().StringVar(&exAcc, "accuracy", "", "override the scan's report accuracy")
+	ex.Flags().BoolVar(&exJSON, "json", false, "print JSON")
+	cmd.AddCommand(ex)
 
 	cmd.AddCommand(&cobra.Command{
 		Use: "diff <older-id> <newer-id>", Short: "Compare findings between two scans", Args: cobra.ExactArgs(2),

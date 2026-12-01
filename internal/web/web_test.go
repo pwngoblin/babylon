@@ -290,6 +290,31 @@ func TestScanLifecycleExportAndDelete(t *testing.T) {
 	if rep.Code != 200 || !strings.HasPrefix(rep.Header().Get("Content-Type"), "application/json") || !strings.Contains(rep.Body.String(), `"schema_version"`) {
 		t.Fatalf("report = %d %s", rep.Code, rep.Header().Get("Content-Type"))
 	}
+	// explain: a stored finding is explained, bad input is rejected, nothing is guessed
+	var rj struct {
+		Findings []struct {
+			ID int64 `json:"id"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(h.do("GET", "/api/scans/1/report", "").Body.Bytes(), &rj); err != nil || len(rj.Findings) == 0 {
+		t.Fatalf("report findings: %v", err)
+	}
+	fid := rj.Findings[0].ID
+	if fid == 0 {
+		t.Fatal("no finding id in report")
+	}
+	if ex := h.do("GET", fmt.Sprintf("/api/scans/1/explain?finding=%d", fid), ""); ex.Code != 200 || !strings.Contains(ex.Body.String(), `"why_this_confidence"`) {
+		t.Fatalf("explain finding = %d %s", ex.Code, ex.Body.String())
+	}
+	if ex := h.do("GET", "/api/scans/1/explain?finding=999999", ""); ex.Code != 404 {
+		t.Fatalf("unknown finding = %d", ex.Code)
+	}
+	if ex := h.do("GET", "/api/scans/1/explain", ""); ex.Code != 400 {
+		t.Fatalf("no selector = %d", ex.Code)
+	}
+	if ex := h.do("GET", "/api/scans/1/explain?finding=abc", ""); ex.Code != 400 {
+		t.Fatalf("bad id = %d", ex.Code)
+	}
 	md := h.do("GET", "/api/scans/1/export?format=md", "")
 	if md.Code != 200 || !strings.Contains(md.Header().Get("Content-Disposition"), `attachment; filename="babylon-scan-1.md"`) ||
 		strings.Contains(md.Body.String(), "<script>") || !strings.Contains(md.Body.String(), "web &lt;b&gt;test&lt;/b&gt;") {
