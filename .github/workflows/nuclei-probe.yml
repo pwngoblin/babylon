@@ -2,10 +2,10 @@ name: nuclei-probe
 # Does Babylon's Nuclei self-test (the same one `babylon doctor` runs: a short local run that must finish) pass with a
 # given pinned Nuclei release on a GitHub Linux runner? The lab gate shows Nuclei stalling there (issue #70), so this
 # bisects versions. Manual only; versions are explicit pins, never `latest`.
+# Result of the first run (2026-12-01, ubuntu runner): self-test passes on v3.7.1, v3.9.0, v3.10.0, v3.11.0 and
+# v3.11.1, and fails on v3.6.2 and v3.8.0.
 on:
   workflow_dispatch:
-  push:
-    branches: [ci/nuclei-probe]   # lets the probe run from its own branch before it is merged
 
 permissions:
   contents: read
