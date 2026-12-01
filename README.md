@@ -47,6 +47,8 @@ Understand a result and keep your data:
 ./babylon restore ~/babylon-backup.tar.gz     # into an empty data directory (never overwrites)
 ```
 
+Audit **this machine** (macOS or Linux) without turning on SSH: `./babylon audit-local` runs the same read-only audit locally and stores it as a scan.
+
 Scan a Linux server **with a login** for much better results (finds missing patches exactly, plus config problems):
 
 ```

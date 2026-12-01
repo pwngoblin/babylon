@@ -19,6 +19,6 @@ func Execute(ctx context.Context) error {
 		SilenceErrors: false,
 		Version:       Version,
 	}
-	root.AddCommand(newDoctorCmd(), newScanCmd(), newScansCmd(), newFeedsCmd(), newServeCmd(), newLabCmd(), newChecksCmd(), newTriageCmd(), newAssetsCmd(), newTrendCmd(), newNotifyCmd(), newConfigAuditCmd(), newBackupCmd(), newRestoreCmd())
+	root.AddCommand(newDoctorCmd(), newScanCmd(), newScansCmd(), newFeedsCmd(), newServeCmd(), newLabCmd(), newChecksCmd(), newTriageCmd(), newAssetsCmd(), newTrendCmd(), newNotifyCmd(), newConfigAuditCmd(), newBackupCmd(), newRestoreCmd(), newAuditLocalCmd())
 	return root.ExecuteContext(ctx)
 }

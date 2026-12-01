@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -449,4 +450,37 @@ func supersedeBannerGuesses(ctx context.Context, st *store.Store, scanID int64, 
 		}
 	}
 	return st.RemoveFromScan(ctx, scanID, drop)
+}
+
+// localAddr is how a local audit is recorded: the machine Babylon runs on.
+const localAddr = "127.0.0.1"
+
+// AuditLocal audits the machine Babylon runs on, without SSH, and records it as a completed credentialed scan so the
+// usual reports, triage and diff work on it. It uses the same fact collection, package matching and rules as an SSH
+// audit; the only difference is that commands run locally through audit.LocalRunner (same allowlist, no sudo).
+func AuditLocal(ctx context.Context, st *store.Store, userRules []audit.DeclRule) (int64, error) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return 0, audit.ErrLocalUnsupported
+	}
+	id, err := st.CreateScan(ctx, "local audit", "credentialed", []string{localAddr}, map[string]any{"local": true})
+	if err != nil {
+		return 0, err
+	}
+	_ = st.SnapshotFeeds(ctx, id) // lets the report warn about stale feeds
+	if err := st.SetScanStatus(ctx, id, store.ScanRunning); err != nil {
+		return id, err
+	}
+	if err := st.IngestHost(ctx, id, model.Host{Address: localAddr, State: "up", Reason: "local"}); err != nil {
+		return id, err
+	}
+	cfg := &AuditConfig{UserRules: userRules, Connect: func(context.Context, string) (audit.Runner, func(), error) {
+		return audit.LocalRunner{}, func() {}, nil
+	}}
+	hctx, cancel := context.WithTimeout(ctx, auditHostTO)
+	defer cancel()
+	if err := auditHost(hctx, context.WithoutCancel(ctx), st, cfg, id, localAddr); err != nil {
+		_ = st.SetScanStatus(context.WithoutCancel(ctx), id, store.ScanFailed)
+		return id, err
+	}
+	return id, st.SetScanStatus(ctx, id, store.ScanCompleted)
 }
