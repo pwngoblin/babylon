@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"babylon/internal/audit"
+	"babylon/internal/verdict"
 )
 
 func bptr(b bool) *bool { return &b }
@@ -45,7 +45,7 @@ func TestRuleIDsAreUniqueAndComplete(t *testing.T) {
 	}
 }
 
-func eval(t *testing.T, id string, f *Facts) audit.Result {
+func eval(t *testing.T, id string, f *Facts) verdict.Result {
 	t.Helper()
 	for _, r := range Rules {
 		if r.ID == id {
@@ -53,7 +53,7 @@ func eval(t *testing.T, id string, f *Facts) audit.Result {
 		}
 	}
 	t.Fatalf("no rule %s", id)
-	return audit.Result{}
+	return verdict.Result{}
 }
 
 func TestPostgresRules(t *testing.T) {
@@ -67,8 +67,8 @@ func TestPostgresRules(t *testing.T) {
 		},
 		Accounts: []Account{{Name: "postgres", Super: true, CanLogin: true, NoPassword: bptr(false)}, {Name: "dba", Super: true, CanLogin: true, NoPassword: bptr(false)},
 			{Name: "svc", CanLogin: true, NoPassword: bptr(true)}}}
-	want := map[string]audit.Status{"PG-001": audit.Fail, "PG-002": audit.Fail, "PG-003": audit.Pass, "PG-008": audit.Fail, "PG-004": audit.Fail,
-		"PG-005": audit.Fail, "PG-006": audit.Fail, "PG-007": audit.Fail}
+	want := map[string]verdict.Status{"PG-001": verdict.Fail, "PG-002": verdict.Fail, "PG-003": verdict.Pass, "PG-008": verdict.Fail, "PG-004": verdict.Fail,
+		"PG-005": verdict.Fail, "PG-006": verdict.Fail, "PG-007": verdict.Fail}
 	for id, st := range want {
 		if r := eval(t, id, f); r.Status != st {
 			t.Errorf("%s: got %s want %s (%+v)", id, r.Status, st, r)
@@ -78,18 +78,18 @@ func TestPostgresRules(t *testing.T) {
 		t.Errorf("superuser evidence: %s", r.Evidence)
 	}
 	f.HBA = append(f.HBA, HBARule{Type: "host", Database: "all", User: "all", Address: "10.1.2.3", Method: "trust"})
-	if r := eval(t, "PG-003", f); r.Status != audit.Fail || !strings.Contains(r.Evidence, "10.1.2.3") {
+	if r := eval(t, "PG-003", f); r.Status != verdict.Fail || !strings.Contains(r.Evidence, "10.1.2.3") {
 		t.Errorf("remote trust must fail: %+v", r)
 	}
 	f.HBA = []HBARule{{Type: "host", Address: "0.0.0.0/0", Method: "reject"}}
-	if r := eval(t, "PG-004", f); r.Status != audit.Pass {
+	if r := eval(t, "PG-004", f); r.Status != verdict.Pass {
 		t.Errorf("a reject rule is not exposure: %+v", r)
 	}
 
 	good := &Facts{Engine: Postgres, HBAKnown: true, Settings: map[string]string{"ssl": "on", "password_encryption": "scram-sha-256", "log_connections": "on", "log_disconnections": "on"},
 		Accounts: []Account{{Name: "postgres", Super: true, CanLogin: true, NoPassword: bptr(false)}}}
 	for _, id := range []string{"PG-001", "PG-002", "PG-003", "PG-004", "PG-005", "PG-006", "PG-007", "PG-008"} {
-		if r := eval(t, id, good); r.Status != audit.Pass {
+		if r := eval(t, id, good); r.Status != verdict.Pass {
 			t.Errorf("hardened server must pass %s: %+v", id, r)
 		}
 	}
@@ -100,13 +100,13 @@ func TestUnreadableFactsAreUnknownNotPass(t *testing.T) {
 	pg := &Facts{Engine: Postgres, Settings: map[string]string{}, Errors: []string{"hba: permission denied", "roles-password: permission denied"},
 		Accounts: []Account{{Name: "x", CanLogin: true}}}
 	for _, id := range []string{"PG-001", "PG-002", "PG-003", "PG-004", "PG-006", "PG-007", "PG-008"} {
-		if r := eval(t, id, pg); r.Status != audit.Unknown {
+		if r := eval(t, id, pg); r.Status != verdict.Unknown {
 			t.Errorf("%s: %+v", id, r)
 		}
 	}
 	my := &Facts{Engine: MySQL, Settings: map[string]string{}}
 	for _, id := range []string{"MY-001", "MY-002", "MY-003", "MY-004", "MY-005", "MY-006", "MY-007"} {
-		if r := eval(t, id, my); r.Status != audit.Unknown {
+		if r := eval(t, id, my); r.Status != verdict.Unknown {
 			t.Errorf("%s: %+v", id, r)
 		}
 	}
@@ -124,7 +124,7 @@ func TestMySQLRules(t *testing.T) {
 			{Name: "mariadb.sys", Host: "localhost", NoPassword: bptr(true)}, // server-internal, locked
 		}}
 	for _, id := range []string{"MY-001", "MY-002", "MY-003", "MY-004", "MY-005", "MY-006", "MY-007"} {
-		if r := eval(t, id, f); r.Status != audit.Fail {
+		if r := eval(t, id, f); r.Status != verdict.Fail {
 			t.Errorf("%s should fail: %+v", id, r)
 		}
 	}
@@ -138,7 +138,7 @@ func TestMySQLRules(t *testing.T) {
 	good := &Facts{Engine: MySQL, Settings: map[string]string{"have_ssl": "YES", "local_infile": "OFF", "secure_file_priv": "/var/lib/mysql-files/", "general_log": "OFF"},
 		Accounts: []Account{{Name: "root", Host: "localhost", Super: true, NoPassword: bptr(false)}}}
 	for _, id := range []string{"MY-001", "MY-002", "MY-003", "MY-004", "MY-005", "MY-006", "MY-007"} {
-		if r := eval(t, id, good); r.Status != audit.Pass {
+		if r := eval(t, id, good); r.Status != verdict.Pass {
 			t.Errorf("hardened server must pass %s: %+v", id, r)
 		}
 	}

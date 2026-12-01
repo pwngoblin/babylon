@@ -74,7 +74,9 @@ Stage 3 engines are independent and run in parallel per chunk; stage 3d runs onl
 
 ## 5. Repository layout
 
-> The tree below is the original design. The code is the truth where they differ: the real packages are `internal/{app,audit,cli,compliance,config,correlate,dbaudit,engines/{nmap,nuclei},group,intel,lab,matcher,model,native,netaudit,notify,orchestrator,pack,pkgver,policy,report,runner,scan,store,web,winrel}`. Likewise §7 is the design baseline; `internal/store/migrations/` is authoritative for the schema.
+> The tree below is the original design. The code is the truth where they differ: the real packages are `internal/{app,arch,audit,backup,cli,compliance,correlate,dbaudit,engines/{nmap,nuclei},errors,feeds,group,intel,lab,matcher,model,native,netaudit,notify,orchestrator,pack,pkgver,policy,report,runner,scan,store,verdict,web,winrel}`. Likewise §7 is the design baseline; `internal/store/migrations/` is authoritative for the schema.
+>
+> **Layering** (enforced by `internal/arch`): `model`, `pkgver`, `policy`, `winrel`, `correlate`, `verdict` and `errors` import no other Babylon package; `store` imports only `model`; the audits (`audit`, `dbaudit`, `netaudit`) share their outcome type through `verdict`, not through each other; `report` reads feed freshness from `intel` and does not depend on the downloader (`feeds`).
 
 ```
 babylon/

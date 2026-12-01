@@ -5,24 +5,22 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"babylon/internal/verdict"
 )
 
-// Status of a hardening rule on one host.
-type Status string
+// Status and Result live in internal/verdict (shared with the database and network audits); these aliases keep the
+// names this package's callers already use.
+type (
+	Status = verdict.Status
+	Result = verdict.Result
+)
 
 const (
-	Pass    Status = "pass"
-	Fail    Status = "fail"
-	Unknown Status = "unknown" // the facts needed were not collected (reason says why)
+	Pass    = verdict.Pass
+	Fail    = verdict.Fail
+	Unknown = verdict.Unknown
 )
-
-// Result is a rule's verdict with the evidence that justifies it.
-type Result struct {
-	Status      Status
-	Evidence    string
-	Reason      string // for Unknown
-	Remediation string
-}
 
 // Rule is a data-driven hardening check evaluated purely against collected
 // facts; it never touches the host. To add a check, append a Rule to Rules.

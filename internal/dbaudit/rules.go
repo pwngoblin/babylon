@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"babylon/internal/audit"
+	"babylon/internal/verdict"
 )
 
 // Rule is a database hardening check evaluated purely against collected facts.
@@ -14,15 +14,15 @@ type Rule struct {
 	Severity string // info | low | medium | high | critical
 	Synopsis string
 	Engine   string // Postgres or MySQL
-	Eval     func(*Facts) audit.Result
+	Eval     func(*Facts) verdict.Result
 }
 
-func unknown(why string) audit.Result { return audit.Result{Status: audit.Unknown, Reason: why} }
+func unknown(why string) verdict.Result { return verdict.Result{Status: verdict.Unknown, Reason: why} }
 
-func pass(ev string) audit.Result { return audit.Result{Status: audit.Pass, Evidence: ev} }
+func pass(ev string) verdict.Result { return verdict.Result{Status: verdict.Pass, Evidence: ev} }
 
-func fail(ev, fix string) audit.Result {
-	return audit.Result{Status: audit.Fail, Evidence: ev, Remediation: fix}
+func fail(ev, fix string) verdict.Result {
+	return verdict.Result{Status: verdict.Fail, Evidence: ev, Remediation: fix}
 }
 
 func lacks(f *Facts, what string) bool {
@@ -81,7 +81,7 @@ func RulesFor(engine string) []Rule {
 
 // ---- PostgreSQL ----
 
-func pgSSL(f *Facts) audit.Result {
+func pgSSL(f *Facts) verdict.Result {
 	v, ok := f.Setting("ssl")
 	if !ok {
 		return unknown("the ssl setting could not be read")
@@ -92,7 +92,7 @@ func pgSSL(f *Facts) audit.Result {
 	return fail("ssl = "+v, "Set ssl = on in postgresql.conf with a server certificate and key, and use hostssl rules in pg_hba.conf.")
 }
 
-func pgPasswordEncryption(f *Facts) audit.Result {
+func pgPasswordEncryption(f *Facts) verdict.Result {
 	v, ok := f.Setting("password_encryption")
 	if !ok {
 		return unknown("the password_encryption setting could not be read")
@@ -103,11 +103,11 @@ func pgPasswordEncryption(f *Facts) audit.Result {
 	return pass("password_encryption = " + v)
 }
 
-func pgHBA(f *Facts) (bool, audit.Result) {
+func pgHBA(f *Facts) (bool, verdict.Result) {
 	if !f.HBAKnown {
 		return false, unknown("pg_hba_file_rules is not readable (needs a superuser or pg_read_all_settings, PostgreSQL 10 or later)")
 	}
-	return true, audit.Result{}
+	return true, verdict.Result{}
 }
 
 func loopback(h HBARule) bool {
@@ -131,7 +131,7 @@ func trustRules(f *Facts, remote bool) []string {
 	return out
 }
 
-func pgTrust(f *Facts) audit.Result {
+func pgTrust(f *Facts) verdict.Result {
 	if ok, r := pgHBA(f); !ok {
 		return r
 	}
@@ -141,7 +141,7 @@ func pgTrust(f *Facts) audit.Result {
 	return pass("no trust rules for remote clients")
 }
 
-func pgLocalTrust(f *Facts) audit.Result {
+func pgLocalTrust(f *Facts) verdict.Result {
 	if ok, r := pgHBA(f); !ok {
 		return r
 	}
@@ -156,7 +156,7 @@ func anyAddr(a string) bool {
 	return a == "0.0.0.0/0" || a == "::/0" || a == "all" || strings.HasPrefix(a, "0.0.0.0 ") || a == "0.0.0.0"
 }
 
-func pgAnyAddress(f *Facts) audit.Result {
+func pgAnyAddress(f *Facts) verdict.Result {
 	if ok, r := pgHBA(f); !ok {
 		return r
 	}
@@ -172,7 +172,7 @@ func pgAnyAddress(f *Facts) audit.Result {
 	return fail(strings.Join(bad, "\n"), "Limit remote pg_hba.conf rules to the application and administration networks, and set listen_addresses to the interfaces that need it.")
 }
 
-func pgSuperusers(f *Facts) audit.Result {
+func pgSuperusers(f *Facts) verdict.Result {
 	if len(f.Accounts) == 0 {
 		return unknown("the role list could not be read")
 	}
@@ -188,7 +188,7 @@ func pgSuperusers(f *Facts) audit.Result {
 	return fail("superuser login roles: "+strings.Join(extra, ", "), "Remove SUPERUSER from roles that do not need it (ALTER ROLE name NOSUPERUSER) and use narrower privileges or pg_monitor-style predefined roles.")
 }
 
-func pgLogging(f *Facts) audit.Result {
+func pgLogging(f *Facts) verdict.Result {
 	c, ok1 := f.Setting("log_connections")
 	d, ok2 := f.Setting("log_disconnections")
 	if !ok1 || !ok2 {
@@ -200,7 +200,7 @@ func pgLogging(f *Facts) audit.Result {
 	return fail(fmt.Sprintf("log_connections = %s, log_disconnections = %s", c, d), "Set log_connections = on and log_disconnections = on in postgresql.conf.")
 }
 
-func pgNoPassword(f *Facts) audit.Result {
+func pgNoPassword(f *Facts) verdict.Result {
 	if lacks(f, "roles-password") {
 		return unknown("pg_authid is not readable by the audit account (needs a superuser)")
 	}
@@ -226,7 +226,7 @@ func pgNoPassword(f *Facts) audit.Result {
 
 // ---- MySQL / MariaDB ----
 
-func myTLS(f *Facts) audit.Result {
+func myTLS(f *Facts) verdict.Result {
 	v, ok := f.Setting("have_ssl")
 	if !ok {
 		v, ok = f.Setting("have_openssl")
@@ -241,14 +241,14 @@ func myTLS(f *Facts) audit.Result {
 	return fail("have_ssl = "+v, "Configure ssl_cert, ssl_key and ssl_ca in the server, restart, and set require_secure_transport = ON (MySQL) or require TLS per account (REQUIRE SSL).")
 }
 
-func myNeedUsers(f *Facts) (audit.Result, bool) {
+func myNeedUsers(f *Facts) (verdict.Result, bool) {
 	if len(f.Accounts) == 0 {
 		return unknown("mysql.user is not readable by the audit account"), false
 	}
-	return audit.Result{}, true
+	return verdict.Result{}, true
 }
 
-func myAnonymous(f *Facts) audit.Result {
+func myAnonymous(f *Facts) verdict.Result {
 	if r, ok := myNeedUsers(f); !ok {
 		return r
 	}
@@ -267,7 +267,7 @@ func myAnonymous(f *Facts) audit.Result {
 // internalAccounts are created and locked by the server itself.
 var internalAccounts = map[string]bool{"mariadb.sys": true, "mysql.sys": true, "mysql.session": true, "mysql.infoschema": true}
 
-func myNoPassword(f *Facts) audit.Result {
+func myNoPassword(f *Facts) verdict.Result {
 	if r, ok := myNeedUsers(f); !ok {
 		return r
 	}
@@ -296,7 +296,7 @@ func localHost(h string) bool {
 	return false
 }
 
-func myRemoteSuper(f *Facts) audit.Result {
+func myRemoteSuper(f *Facts) verdict.Result {
 	if r, ok := myNeedUsers(f); !ok {
 		return r
 	}
@@ -312,7 +312,7 @@ func myRemoteSuper(f *Facts) audit.Result {
 	return fail("privileged accounts reachable remotely: "+strings.Join(bad, ", "), "Restrict administrative accounts to localhost or a named administration host, and use a separate least-privilege account for applications.")
 }
 
-func myLocalInfile(f *Facts) audit.Result {
+func myLocalInfile(f *Facts) verdict.Result {
 	v, ok := f.Setting("local_infile")
 	if !ok {
 		return unknown("local_infile could not be read")
@@ -331,7 +331,7 @@ func isOn(v string) bool {
 	return false
 }
 
-func mySecureFilePriv(f *Facts) audit.Result {
+func mySecureFilePriv(f *Facts) verdict.Result {
 	v, ok := f.Setting("secure_file_priv")
 	if !ok {
 		return unknown("secure_file_priv could not be read")
@@ -342,7 +342,7 @@ func mySecureFilePriv(f *Facts) audit.Result {
 	return pass("secure_file_priv = " + v)
 }
 
-func myGeneralLog(f *Facts) audit.Result {
+func myGeneralLog(f *Facts) verdict.Result {
 	v, ok := f.Setting("general_log")
 	if !ok {
 		return unknown("general_log could not be read")

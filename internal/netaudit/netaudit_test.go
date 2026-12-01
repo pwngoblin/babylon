@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"babylon/internal/audit"
+	"babylon/internal/verdict"
 )
 
 func load(t *testing.T, name string) *Config {
@@ -20,8 +20,8 @@ func load(t *testing.T, name string) *Config {
 	return Parse(string(b))
 }
 
-func results(c *Config) map[string]audit.Result {
-	out := map[string]audit.Result{}
+func results(c *Config) map[string]verdict.Result {
+	out := map[string]verdict.Result{}
 	for _, r := range IOSRules {
 		out[r.ID] = r.Eval(c)
 	}
@@ -46,7 +46,7 @@ func TestParseBlocksAndLookups(t *testing.T) {
 func TestWeakConfigFailsEveryRule(t *testing.T) {
 	r := results(load(t, "ios-weak.cfg"))
 	for _, rule := range IOSRules {
-		if r[rule.ID].Status != audit.Fail {
+		if r[rule.ID].Status != verdict.Fail {
 			t.Errorf("%s should fail on the weak config: %+v", rule.ID, r[rule.ID])
 		}
 	}
@@ -64,7 +64,7 @@ func TestWeakConfigFailsEveryRule(t *testing.T) {
 func TestHardenedConfigPassesEveryRule(t *testing.T) {
 	r := results(load(t, "ios-hardened.cfg"))
 	for _, rule := range IOSRules {
-		if r[rule.ID].Status != audit.Pass {
+		if r[rule.ID].Status != verdict.Pass {
 			t.Errorf("%s should pass on the hardened config: %+v", rule.ID, r[rule.ID])
 		}
 	}
@@ -73,11 +73,11 @@ func TestHardenedConfigPassesEveryRule(t *testing.T) {
 func TestEmptyConfigIsNotAPass(t *testing.T) {
 	r := results(Parse("hostname lonely\n"))
 	for _, id := range []string{"IOS-001", "IOS-003", "IOS-007"} {
-		if r[id].Status != audit.Unknown {
+		if r[id].Status != verdict.Unknown {
 			t.Errorf("%s: a config without the relevant section is unknown, got %+v", id, r[id])
 		}
 	}
-	if r["IOS-008"].Status != audit.Fail { // absence of aaa new-model is itself the finding
+	if r["IOS-008"].Status != verdict.Fail { // absence of aaa new-model is itself the finding
 		t.Errorf("IOS-008: %+v", r["IOS-008"])
 	}
 }
@@ -85,26 +85,26 @@ func TestEmptyConfigIsNotAPass(t *testing.T) {
 func TestSpecificVariants(t *testing.T) {
 	cases := []struct {
 		name, cfg, rule string
-		want            audit.Status
+		want            verdict.Status
 	}{
-		{"ssh only", "line vty 0 4\n transport input ssh\n access-class 1 in\n exec-timeout 5 0\n", "IOS-001", audit.Pass},
-		{"telnet and ssh", "line vty 0 4\n transport input telnet ssh\n", "IOS-001", audit.Fail},
-		{"exec-timeout zero", "line vty 0 4\n access-class 1 in\n exec-timeout 0 0\n", "IOS-007", audit.Fail},
-		{"enable secret 5", "enable secret 5 $1$abcd$efgh\n", "IOS-003", audit.Fail},
-		{"enable secret 8", "enable secret 8 $8$abcd$efgh\n", "IOS-003", audit.Pass},
-		{"snmp custom RO", "snmp-server community Xk9!pq2 RO\n", "IOS-004", audit.Pass},
-		{"snmp custom RW", "snmp-server community Xk9!pq2 RW\n", "IOS-004", audit.Fail},
-		{"snmp acl after rw", "snmp-server community Xk9!pq2 RW 10\n", "IOS-004", audit.Fail},
-		{"http disabled", "no ip http server\n", "IOS-005", audit.Pass},
-		{"logging buffered only", "logging buffered 8192\n", "IOS-009", audit.Fail},
-		{"logging ip", "logging 10.1.1.1\n", "IOS-009", audit.Pass},
-		{"timestamps disabled", "ntp server 1.1.1.1\nservice timestamps log disable\n", "IOS-010", audit.Fail},
-		{"cdp off", "no cdp run\n", "IOS-012", audit.Pass},
-		{"type 9 user", "username a secret 9 $9$xxxx\n", "IOS-002", audit.Pass},
-		{"secret 0 user", "username a secret 0 plain\n", "IOS-002", audit.Fail},
+		{"ssh only", "line vty 0 4\n transport input ssh\n access-class 1 in\n exec-timeout 5 0\n", "IOS-001", verdict.Pass},
+		{"telnet and ssh", "line vty 0 4\n transport input telnet ssh\n", "IOS-001", verdict.Fail},
+		{"exec-timeout zero", "line vty 0 4\n access-class 1 in\n exec-timeout 0 0\n", "IOS-007", verdict.Fail},
+		{"enable secret 5", "enable secret 5 $1$abcd$efgh\n", "IOS-003", verdict.Fail},
+		{"enable secret 8", "enable secret 8 $8$abcd$efgh\n", "IOS-003", verdict.Pass},
+		{"snmp custom RO", "snmp-server community Xk9!pq2 RO\n", "IOS-004", verdict.Pass},
+		{"snmp custom RW", "snmp-server community Xk9!pq2 RW\n", "IOS-004", verdict.Fail},
+		{"snmp acl after rw", "snmp-server community Xk9!pq2 RW 10\n", "IOS-004", verdict.Fail},
+		{"http disabled", "no ip http server\n", "IOS-005", verdict.Pass},
+		{"logging buffered only", "logging buffered 8192\n", "IOS-009", verdict.Fail},
+		{"logging ip", "logging 10.1.1.1\n", "IOS-009", verdict.Pass},
+		{"timestamps disabled", "ntp server 1.1.1.1\nservice timestamps log disable\n", "IOS-010", verdict.Fail},
+		{"cdp off", "no cdp run\n", "IOS-012", verdict.Pass},
+		{"type 9 user", "username a secret 9 $9$xxxx\n", "IOS-002", verdict.Pass},
+		{"secret 0 user", "username a secret 0 plain\n", "IOS-002", verdict.Fail},
 	}
 	for _, c := range cases {
-		var got audit.Result
+		var got verdict.Result
 		for _, r := range IOSRules {
 			if r.ID == c.rule {
 				got = r.Eval(Parse(c.cfg))

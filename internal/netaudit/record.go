@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"babylon/internal/audit"
 	"babylon/internal/correlate"
 	"babylon/internal/model"
 	"babylon/internal/store"
+	"babylon/internal/verdict"
 )
 
 // Family is the finding family for device configuration problems.
@@ -43,13 +43,13 @@ func Record(ctx context.Context, st *store.Store, host, deviceType string, cfg *
 	for _, r := range rules {
 		res := r.Eval(cfg)
 		switch res.Status {
-		case audit.Unknown:
+		case verdict.Unknown:
 			sum.Unknown++
 			if err := st.RecordCheckRun(ctx, id, assetID, r.ID, "skipped", res.Reason); err != nil {
 				return id, sum, err
 			}
 			continue
-		case audit.Fail:
+		case verdict.Fail:
 			sum.Failed++
 			f := model.Finding{
 				Fingerprint: correlate.Fingerprint(host, 0, "", nil, "netaudit:"+r.ID),
