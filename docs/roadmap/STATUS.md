@@ -176,6 +176,25 @@ Migration 14 adds `finding_snapshot`. When a credentialed-audit finding is recor
 - **gosec: not run.** The auto-mode classifier refused `go run github.com/securego/gosec/v2/cmd/gosec@latest` (an unpinned download-and-run). govulncheck and staticcheck stay pinned in CI. To add gosec: pin a version in `ci.yml` the way those two are, or run it yourself and send me the output to triage.
 - Not done: encrypting the database at rest (use full-disk encryption), session invalidation on `serve` shutdown beyond process exit (sessions live in memory only), reports written by the web UI download (they stream to the browser, never to disk).
 
+## A1: precision of version matches (2026-12-01)
+`deploy/lab/oracle/precision.py <report.json>` re-checks every version-based CVE match against a source the matcher does not use: the CVE's own description (written by the CNA, not derived from NVD ranges). It extracts the version statements ("before 6.2.7", "6.0.x before 6.0.16", "from 2.8 to before 8.0.3, 7.4.5", "through 8.7", "fixed in") and tests the scanned version. Verdicts: *range* (a stated range contains the version), *named* (no range, but the description names exactly this version; weaker), *inconsistent* (ranges stated, none contains the version: candidate false positive), *unclear* (nothing parseable; not counted either way). `--fail-on-inconsistent` makes it a gate; `lab-gate.yml` runs it.
+
+Lab scan 57 (fresh feeds, after the MariaDB fix), 300 matches over 8 services:
+
+| Product | Version | Matches | by range | named | inconsistent | unclear | precision (decided) |
+|---|---|---|---|---|---|---|---|
+| Apache httpd | 2.4.25 | 119 | 100 | 1 | 0 | 18 | 100% of 101 |
+| Apache httpd | 2.4.49 | 88 | 72 | 3 | 0 | 13 | 100% of 75 |
+| OpenSSH | 8.4 | 39 | 38 | 0 | 0 | 1 | 100% of 38 |
+| Redis | 5.0.14 | 23 | 19 | 0 | 0 | 4 | 100% of 19 |
+| Consul | 1.15.10 | 13 | 10 | 0 | 0 | 3 | 100% of 10 |
+| nginx | 1.16.0 | 10 | 2 | 0 | 0 | 8 | 100% of 2 |
+| vsftpd | 3.0.2 | 4 | 3 | 0 | 0 | 1 | 100% of 3 |
+| MariaDB | 10.5.29 | 1 | 1 | 0 | 0 | 0 | 100% of 1 |
+| MongoDB | 4.4.30 | 3 | 0 | 0 | 0 | 3 | n/a |
+
+Total: 249 decided (245 by range, 4 named), 0 inconsistent, 51 unclear (17%). Sanity check of the instrument: the same script on scan 56, before the MariaDB prefix fix, reports 235 inconsistent matches (233 of them MariaDB 10.5.29 matched as 5.5.5), so it does detect a false-positive class. **What this does not show:** (1) recall, i.e. CVEs that apply but were not matched; (2) the 51 unclear matches (generic descriptions such as nginx HTTP/2 DoS, MongoDB advisories without version text) rest on NVD ranges alone; (3) descriptions that name several products can satisfy a clause meant for another product; (4) eight services, all of them versions chosen for the lab, so this is not a population estimate. Also first full measurement: with Nuclei finishing (it did not stall this time on this machine) the lab scored 26/26 measured expectations. `vsftpd-cve` had to change from firm to tentative: the only source is a version-reading Nuclei template and NVD lists CVE-2021-30047 for 3.0.3 only, so tentative is the honest ceiling (note in the manifest). Fixed in the same change: the gate workflow piped `lab run` into `tee` without pipefail, which would have hidden a failing run.
+
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.
 - No Greenbone/OpenVAS or Tenable content. Non-destructive checks only. Credentials come from env vars per scan and are never stored.
