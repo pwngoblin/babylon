@@ -107,7 +107,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 		Plan:  planSweep(opt.SweepChunk),
 		Handle: handleNmap(st, opt.SweepTimeout, "sweep.xml", func(job store.Job, xml string) ([]string, error) {
 			return nmap.SweepArgs(job.Targets, xml, nopt)
-		}, nopt),
+		}, nopt, false),
 	}}
 
 	if res.Template.Ports != "" {
@@ -118,7 +118,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 			Plan:      planPortscan(st, opt.ScanChunk),
 			Handle: handleNmap(st, opt.ScanTimeout, "scan.xml", func(job store.Job, xml string) ([]string, error) {
 				return nmap.ScanArgs(res, job.Targets, xml, nopt)
-			}, nopt),
+			}, nopt, res.Template.NSE),
 		})
 	}
 	if res.Template.UDPTop > 0 {
@@ -141,7 +141,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 			},
 			Handle: handleNmap(st, opt.ScanTimeout, "udp.xml", func(job store.Job, xml string) ([]string, error) {
 				return nmap.UDPArgs(res, job.Targets, xml, nopt)
-			}, nopt),
+			}, nopt, false),
 		})
 	}
 	if res.Template.Nuclei && res.Template.Ports != "" && opt.NucleiDir != "" {
@@ -240,7 +240,7 @@ func parsePrefixes(in []string) ([]netip.Prefix, error) {
 // handleNmap returns a handler that runs Nmap for a job and ingests its XML.
 // Partial XML from a killed scan is still ingested before the failure is
 // reported, so retries only add to what was learned.
-func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build func(store.Job, string) ([]string, error), nopt nmap.Opts) orchestrator.Handler {
+func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build func(store.Job, string) ([]string, error), nopt nmap.Opts, rescue bool) orchestrator.Handler {
 	return func(ctx context.Context, job store.Job) error {
 		dir := job.RawDir
 		if dir == "" {
@@ -272,6 +272,9 @@ func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build fu
 		if !found {
 			return errors.New("nmap finished but wrote no XML output")
 		}
+		if rescue && ingestErr == nil {
+			rescueScripts(ctx, st, job, xmlPath, nopt, timeout)
+		}
 		return ingestErr
 	}
 }
@@ -294,4 +297,79 @@ func ingestXML(ctx context.Context, st *store.Store, scanID int64, path string) 
 	defer f.Close()
 	_, err = nmap.Parse(f, func(h model.Host) error { return st.IngestHost(ctx, scanID, h) })
 	return true, err
+}
+
+// rescueScripts re-runs, once, the service scripts whose output is missing for a service that is open (see
+// nmap.PlanRescue for why), and stores only the script output it gets back: the service identification of the first
+// scan stays authoritative. It never fails the job: the first scan's results are already stored.
+func rescueScripts(ctx context.Context, st *store.Store, job store.Job, xmlPath string, nopt nmap.Opts, timeout time.Duration) {
+	f, err := os.Open(xmlPath)
+	if err != nil {
+		return
+	}
+	plans := map[string]nmap.RescuePlan{}
+	var order []string
+	_, err = nmap.Parse(f, func(h model.Host) error {
+		if p := nmap.PlanRescue(h); !p.Empty() {
+			plans[h.Address] = p
+			order = append(order, h.Address)
+		}
+		return nil
+	})
+	f.Close()
+	if err != nil || len(plans) == 0 {
+		return
+	}
+	limit := min(timeout, 3*time.Minute)
+	for _, addr := range order {
+		plan := plans[addr]
+		out := filepath.Join(job.RawDir, "rescue-"+strings.NewReplacer(":", "_", "/", "_").Replace(addr)+".xml")
+		_ = os.Remove(out)
+		args, err := nmap.RescueArgs(addr, plan, out, nopt)
+		if err != nil {
+			continue
+		}
+		tool, argv := nmap.Command(nopt, args)
+		_, _ = runner.Run(ctx, runner.Spec{Tool: tool, Args: argv, Timeout: limit, StdoutFile: out + ".stdout", MaxStdout: 64 << 20})
+		rf, err := os.Open(out)
+		if err != nil {
+			continue
+		}
+		assetID, aerr := st.AssetID(ctx, addr)
+		var got []string
+		_, _ = nmap.Parse(rf, func(h model.Host) error {
+			if aerr != nil {
+				return nil
+			}
+			for _, p := range h.Ports {
+				wanted := map[string]bool{}
+				for _, sname := range plan[p.Number] {
+					wanted[sname] = true
+				}
+				for _, sc := range p.Scripts {
+					if !wanted[sc.ID] || strings.TrimSpace(sc.Output) == "" {
+						continue
+					}
+					o := sc.Output
+					if len(o) > 8192 {
+						o = o[:8192]
+					}
+					if st.SetKB(ctx, job.ScanID, assetID, store.ScriptKey(p.Number, p.Proto, sc.ID), o, "nmap") == nil {
+						got = append(got, fmt.Sprintf("%s on %d", sc.ID, p.Number))
+					}
+				}
+			}
+			return nil
+		})
+		rf.Close()
+		if aerr == nil {
+			reason := "the first scan returned no output for these scripts: " + strings.Join(plan.Scripts(), ", ")
+			if len(got) > 0 {
+				reason += "; the retry recovered " + strings.Join(got, ", ")
+			} else {
+				reason += "; the retry returned nothing either"
+			}
+			_ = st.RecordCheckRun(ctx, job.ScanID, assetID, "nse-rescue", "ran", reason)
+		}
+	}
 }
