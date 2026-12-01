@@ -300,6 +300,7 @@ func (s *Store) SetScanStages(ctx context.Context, id int64, stages []string) er
 // FeedSnap is one feed as it stood when a scan started.
 type FeedSnap struct {
 	Name      string `json:"name"`
+	Version   string `json:"version,omitempty"`
 	Records   int    `json:"records"`
 	FetchedAt string `json:"fetched_at"`
 }
@@ -313,7 +314,7 @@ func (s *Store) SnapshotFeeds(ctx context.Context, id int64) error {
 	}
 	snap := make([]FeedSnap, 0, len(fs))
 	for _, f := range fs {
-		snap = append(snap, FeedSnap{Name: f.Name, Records: f.Count, FetchedAt: f.FetchedAt})
+		snap = append(snap, FeedSnap{Name: f.Name, Version: f.Version, Records: f.Count, FetchedAt: f.FetchedAt})
 	}
 	b, err := json.Marshal(snap)
 	if err != nil {

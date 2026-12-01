@@ -56,7 +56,11 @@ func TestDenyListedTemplatesAreUnreachable(t *testing.T) {
 		denied[p] = true
 	}
 	// Try every selection entry point with every token that matches them.
+	deep := Profile{GenericTags: []string{"misconfig"}, DetectTags: []string{"tech"}, AllSafe: true}
 	sets := [][]string{
+		// deep mode runs every policy-allowed template, and still must not reach a denied one
+		all(ix, "http", []string{"apache", "nginx"}, deep),
+		all(ix, "net", []string{"redis", "vsftpd"}, deep),
 		ix.Detect(Profile{DetectTags: []string{"tech", "apache", "redis", "misconfig"}}),
 		all(ix, "http", []string{"apache", "redis", "nginx", "misconfig", "ftp"}, ProfileFor(policy.TemplateFullUnauth)),
 		all(ix, "net", []string{"apache", "redis", "ftp", "vsftpd", "misconfig"}, ProfileFor(policy.TemplateFullUnauth)),

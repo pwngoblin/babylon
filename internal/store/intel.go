@@ -609,3 +609,15 @@ func (s *Store) CountMSRC(ctx context.Context) (fixes, builds int, err error) {
 	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(DISTINCT os_build) FROM msrc_fix`).Scan(&fixes, &builds)
 	return
 }
+
+// CVECoverage counts CVEs published since the given date (YYYY-MM-DD, not rejected) and how many of them have
+// at least one affected-product range the matcher can use.
+func (s *Store) CVECoverage(ctx context.Context, since string) (total, withRanges int, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cve WHERE published>=? AND COALESCE(vuln_status,'') NOT LIKE 'Rejected%'`, since).Scan(&total)
+	if err != nil {
+		return
+	}
+	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cve c WHERE c.published>=? AND COALESCE(c.vuln_status,'') NOT LIKE 'Rejected%'
+		AND EXISTS (SELECT 1 FROM cpe_match m WHERE m.cve_id=c.cve_id)`, since).Scan(&withRanges)
+	return
+}
