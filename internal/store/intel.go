@@ -147,6 +147,9 @@ type CVERecord struct {
 	CVSS4                                *float64
 	CWE, Status                          string
 	Matches                              []CPEMatch
+	// CNAMatches are ranges published by the product vendor's own CNA (the vendor that wrote the advisory).
+	// They are kept apart from NVD's ranges, because the two sometimes disagree (see matcher: tentative).
+	CNAMatches []CPEMatch
 }
 
 // CPEMatch is one vulnerable product/version range.
@@ -310,6 +313,7 @@ func truncate(s string, n int) string {
 // MatchRow is a stored vulnerable range joined with its CVE.
 type MatchRow struct {
 	CVE, Description, Status string
+	Source                   string // nvd | cvelist | cna
 	CVSS                     *float64
 	Vector                   string
 	Match                    CPEMatch
@@ -317,7 +321,7 @@ type MatchRow struct {
 
 // CPEMatches returns the vulnerable ranges indexed for a (vendor, product).
 func (s *Store) CPEMatches(ctx context.Context, vendor, product string) ([]MatchRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT m.cve_id, COALESCE(c.description,''), COALESCE(c.vuln_status,''), c.cvss_v3, COALESCE(c.cvss_v3_vector,''),
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.cve_id, COALESCE(c.description,''), COALESCE(c.vuln_status,''), c.cvss_v3, COALESCE(c.cvss_v3_vector,''), m.source,
 		COALESCE(m.target_sw,''), COALESCE(m.version_exact,''), COALESCE(m.v_start_incl,''), COALESCE(m.v_start_excl,''),
 		COALESCE(m.v_end_incl,''), COALESCE(m.v_end_excl,'')
 		FROM cpe_match m JOIN cve c ON c.cve_id=m.cve_id WHERE m.vendor=? AND m.product=? AND m.vulnerable=1`, vendor, product)
@@ -330,7 +334,7 @@ func (s *Store) CPEMatches(ctx context.Context, vendor, product string) ([]Match
 		var r MatchRow
 		var cv sql.NullFloat64
 		m := &r.Match
-		if err := rows.Scan(&r.CVE, &r.Description, &r.Status, &cv, &r.Vector, &m.TargetSW, &m.Exact, &m.StartIncl, &m.StartExcl, &m.EndIncl, &m.EndExcl); err != nil {
+		if err := rows.Scan(&r.CVE, &r.Description, &r.Status, &cv, &r.Vector, &r.Source, &m.TargetSW, &m.Exact, &m.StartIncl, &m.StartExcl, &m.EndIncl, &m.EndExcl); err != nil {
 			return nil, err
 		}
 		if cv.Valid {
@@ -496,7 +500,8 @@ func (s *Store) AllKEV(ctx context.Context) ([]KEVEntry, error) {
 }
 
 // AddCVEListRanges adds version ranges from cvelistV5 for CVEs that NVD has no
-// ranges for. NVD data always wins: a CVE with any NVD range is skipped, and
+// ranges for. NVD data always wins: a CVE with any NVD range keeps its NVD ranges
+// (only the vendor CNA's own ranges are stored next to them, as source 'cna'), and
 // NVD metadata (description, CVSS) is never overwritten, only filled in when
 // missing. It returns how many CVEs received ranges.
 func (s *Store) AddCVEListRanges(ctx context.Context, recs []CVERecord) (int, error) {
@@ -518,6 +523,12 @@ func (s *Store) AddCVEListRanges(ctx context.Context, recs []CVERecord) (int, er
 			return err
 		}
 		defer ins.Close()
+		insCNA, err := tx.Prepare(`INSERT INTO cpe_match(source,cve_id,vendor,product,target_sw,version_exact,v_start_incl,v_start_excl,v_end_incl,v_end_excl,vulnerable)
+			VALUES('cna',?,?,?,NULL,?,?,?,?,?,1)`)
+		if err != nil {
+			return err
+		}
+		defer insCNA.Close()
 		for _, r := range recs {
 			id := strings.ToUpper(r.ID)
 			var has int
@@ -525,6 +536,25 @@ func (s *Store) AddCVEListRanges(ctx context.Context, recs []CVERecord) (int, er
 				return err
 			}
 			if has == 1 {
+				// NVD has its own ranges and keeps them. The vendor CNA's ranges are stored beside them
+				// (source 'cna') so the matcher can notice a disagreement; nothing else is touched.
+				if _, err := tx.Exec(`DELETE FROM cpe_match WHERE cve_id=? AND source IN ('cna','cvelist')`, id); err != nil {
+					return err
+				}
+				// The CNA writes free text ("Apache Software Foundation" / "Apache HTTP Server"); NVD uses CPE names
+				// (apache / http_server). Attribute each CNA range to the NVD vendor:product of this same CVE that
+				// the CNA's names contain, so the matcher can find it under the names it already uses.
+				nvdPairs, err := nvdProducts(tx, id)
+				if err != nil {
+					return err
+				}
+				for _, m := range r.CNAMatches {
+					for _, pr := range alignCNA(m.Vendor, m.Product, nvdPairs) {
+						if _, err := insCNA.Exec(id, pr[0], pr[1], nullable(m.Exact), nullable(m.StartIncl), nullable(m.StartExcl), nullable(m.EndIncl), nullable(m.EndExcl)); err != nil {
+							return err
+						}
+					}
+				}
 				continue
 			}
 			var c3 any
@@ -620,4 +650,48 @@ func (s *Store) CVECoverage(ctx context.Context, since string) (total, withRange
 	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM cve c WHERE c.published>=? AND COALESCE(c.vuln_status,'') NOT LIKE 'Rejected%'
 		AND EXISTS (SELECT 1 FROM cpe_match m WHERE m.cve_id=c.cve_id)`, since).Scan(&withRanges)
 	return
+}
+
+// nvdProducts lists the vendor:product pairs NVD's own ranges name for a CVE.
+func nvdProducts(tx *sql.Tx, cve string) ([][2]string, error) {
+	rows, err := tx.Query(`SELECT DISTINCT vendor, product FROM cpe_match WHERE cve_id=? AND source='nvd'`, cve)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][2]string
+	for rows.Next() {
+		var p [2]string
+		if err := rows.Scan(&p[0], &p[1]); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// alignCNA maps a CNA's free-text vendor and product (already lower-cased and underscored) to the NVD pairs of the
+// same CVE whose product name is contained in the CNA's product name (or the reverse) and whose vendor name is
+// contained in the CNA's vendor name (or the reverse). With exactly one such pair the range goes to it; with none the
+// CNA's own names are kept (they will simply never be found, which is safe: a missed hint, never a false match); with
+// several the range is dropped, because it cannot be attributed.
+func alignCNA(vendor, product string, nvd [][2]string) [][2]string {
+	has := func(a, b string) bool {
+		return a != "" && b != "" && (strings.Contains(a, b) || strings.Contains(b, a))
+	}
+	var out [][2]string
+	for _, p := range nvd {
+		if has(product, p[1]) && has(vendor, p[0]) {
+			out = append(out, p)
+		}
+	}
+	switch len(out) {
+	case 0:
+		return [][2]string{{vendor, product}}
+	case 1:
+		return out
+	}
+	// Several NVD products fit (a vendor listing one family of hundreds of firmware products): attributing one CNA
+	// range to all of them would multiply rows and claim things the CNA did not say. Better no vendor hint.
+	return nil
 }

@@ -35,6 +35,9 @@ type Hit struct {
 	FixedIn     string // first fixed upstream version if the range gives one
 	Confidence  string
 	Caveat      string
+	// Basis is "" for an ordinary match (NVD ranges, or cvelist ranges where NVD has none) and "vendor-cna" when only
+	// the vendor's own advisory range includes the version while NVD's configuration for the CVE does not.
+	Basis string
 }
 
 // Stats says why a service produced no (or few) hits, so coverage reports can
@@ -127,28 +130,55 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 			st.AliasUsed = "alias"
 		}
 		conf, caveat := Assess(t.product, strings.Join([]string{s.Banner, s.Version, s.Extra, s.Product}, " "), s.OS)
+		consider := func(r store.MatchRow, c [2]string, vendorOnly bool) {
+			if r.Match.TargetSW != "" {
+				return // plugin/extension for another platform, not the product itself
+			}
+			bounded, ok := inRange(t.version, r.Match)
+			if !bounded {
+				if !vendorOnly {
+					st.Unbounded++
+				}
+				return
+			}
+			if !ok {
+				return
+			}
+			h, exists := byCVE[r.CVE]
+			if !exists {
+				h = &Hit{CVE: r.CVE, Description: r.Description, CVSS: r.CVSS, Vector: r.Vector,
+					Vendor: c[0], Product: c[1], Version: t.version, Confidence: conf, Caveat: caveat}
+				if vendorOnly {
+					h.Basis = "vendor-cna"
+					h.Confidence = "tentative"
+					note := "The vendor's own advisory range includes this version, but NVD's configuration for this CVE does not: the two sources disagree, so this is reported as a possibility."
+					if h.Caveat != "" {
+						h.Caveat += " " + note
+					} else {
+						h.Caveat = note
+					}
+				}
+				byCVE[r.CVE] = h
+			}
+			h.Range = describeRange(r.Match)
+			if fx := fixedIn(r.Match); fx != "" && (h.FixedIn == "" || Compare(fx, h.FixedIn) > 0) {
+				h.FixedIn = fx
+			}
+		}
 		for _, c := range cands {
 			for _, r := range rowsFor[c] {
-				if r.Match.TargetSW != "" {
-					continue // plugin/extension for another platform, not the product itself
+				if r.Source != "cna" {
+					consider(r, c, false)
 				}
-				bounded, ok := inRange(t.version, r.Match)
-				if !bounded {
-					st.Unbounded++
-					continue
-				}
-				if !ok {
-					continue
-				}
-				h, exists := byCVE[r.CVE]
-				if !exists {
-					h = &Hit{CVE: r.CVE, Description: r.Description, CVSS: r.CVSS, Vector: r.Vector,
-						Vendor: c[0], Product: c[1], Version: t.version, Confidence: conf, Caveat: caveat}
-					byCVE[r.CVE] = h
-				}
-				h.Range = describeRange(r.Match)
-				if fx := fixedIn(r.Match); fx != "" && (h.FixedIn == "" || Compare(fx, h.FixedIn) > 0) {
-					h.FixedIn = fx
+			}
+		}
+		// The vendor CNA's ranges only add CVEs the other sources did not match, never change one they did.
+		for _, c := range cands {
+			for _, r := range rowsFor[c] {
+				if r.Source == "cna" {
+					if _, done := byCVE[r.CVE]; !done {
+						consider(r, c, true)
+					}
 				}
 			}
 		}
