@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -72,7 +73,7 @@ func newScansCmd() *cobra.Command {
 		},
 	})
 
-	var format, outFile, accuracy, comp string
+	var format, outFile, accuracy, comp, encEnv string
 	exp := &cobra.Command{
 		Use: "export <id>", Short: "Export a scan report (json, md, csv, html)", Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -105,7 +106,16 @@ func newScansCmd() *cobra.Command {
 				return report.RenderPDF(c.Context(), r, outFile)
 			}
 			var w io.Writer = c.OutOrStdout()
-			if outFile != "" {
+			var encBuf bytes.Buffer
+			if encEnv != "" {
+				if outFile == "" || format == "pdf" {
+					return fmt.Errorf("--encrypt-env needs -o <file> and a text format (not pdf)")
+				}
+				if os.Getenv(encEnv) == "" {
+					return fmt.Errorf("environment variable %s is empty or unset", encEnv)
+				}
+				w = &encBuf
+			} else if outFile != "" {
 				f, err := os.OpenFile(outFile, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // reports contain sensitive data
 				if err != nil {
 					return err
@@ -113,26 +123,64 @@ func newScansCmd() *cobra.Command {
 				defer f.Close()
 				w = f
 			}
+			var werr error
 			switch format {
 			case "json":
-				return report.WriteJSON(w, r)
+				werr = report.WriteJSON(w, r)
 			case "md", "markdown":
-				return report.WriteMarkdown(w, r)
+				werr = report.WriteMarkdown(w, r)
 			case "csv":
-				return report.WriteCSV(w, r)
+				werr = report.WriteCSV(w, r)
 			case "html":
-				return report.WriteHTML(w, r)
+				werr = report.WriteHTML(w, r)
 			case "nessus":
-				return report.WriteNessus(w, r)
+				werr = report.WriteNessus(w, r)
+			default:
+				return fmt.Errorf("unknown format %q (json, md, csv, html, pdf, nessus)", format)
 			}
-			return fmt.Errorf("unknown format %q (json, md, csv, html, pdf, nessus)", format)
+			if werr != nil || encEnv == "" {
+				return werr
+			}
+			blob, err := report.Encrypt(encBuf.Bytes(), os.Getenv(encEnv))
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(outFile, blob, 0o600)
 		},
 	}
 	exp.Flags().StringVar(&format, "format", "md", "json, md, csv, html, nessus (.nessus v2) or pdf (pdf needs Chrome/Chromium/weasyprint)")
 	exp.Flags().StringVarP(&outFile, "output", "o", "", "write to a file (mode 0600) instead of stdout")
 	exp.Flags().StringVar(&accuracy, "accuracy", "", "override the scan's report accuracy (normal or avoid-false-alarms)")
+	exp.Flags().StringVar(&encEnv, "encrypt-env", "", "encrypt the report with the passphrase (at least 12 characters) in this environment variable; needs -o (decrypt with `scans decrypt`)")
 	exp.Flags().StringVar(&comp, "compliance", "", "add a per-control section: nist-800-53, pci-dss-4 or iso-27001")
 	cmd.AddCommand(exp)
+
+	var decEnv, decOut string
+	dec := &cobra.Command{
+		Use: "decrypt <file>", Short: "Decrypt a report made with `scans export --encrypt-env`", Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			pass := os.Getenv(decEnv)
+			if decEnv == "" || pass == "" {
+				return fmt.Errorf("give --passphrase-env <VAR> naming a set environment variable")
+			}
+			blob, err := os.ReadFile(args[0])
+			if err != nil {
+				return err
+			}
+			plain, err := report.Decrypt(blob, pass)
+			if err != nil {
+				return err
+			}
+			if decOut == "" {
+				_, err = c.OutOrStdout().Write(plain)
+				return err
+			}
+			return os.WriteFile(decOut, plain, 0o600)
+		},
+	}
+	dec.Flags().StringVar(&decEnv, "passphrase-env", "", "environment variable holding the passphrase")
+	dec.Flags().StringVarP(&decOut, "output", "o", "", "write to a file (mode 0600) instead of stdout")
+	cmd.AddCommand(dec)
 
 	cmd.AddCommand(&cobra.Command{
 		Use: "diff <older-id> <newer-id>", Short: "Compare findings between two scans", Args: cobra.ExactArgs(2),

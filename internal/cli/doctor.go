@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -124,6 +125,9 @@ func privilegeNote() string {
 // doctorData prints the data-health lines. Warnings never make doctor fail: stale data is a risk to report,
 // not a broken installation. The database is only read, and not created when absent.
 func doctorData(ctx context.Context, out io.Writer, home string) {
+	for _, w := range homePermWarnings(home) {
+		fmt.Fprintf(out, "[warn] perms   %s\n", w)
+	}
 	path := filepath.Join(home, "babylon.db")
 	if _, err := os.Stat(path); err != nil {
 		fmt.Fprintf(out, "[warn] data    no database at %s (run babylon update-feeds)\n", path)
@@ -144,4 +148,23 @@ func doctorData(ctx context.Context, out io.Writer, home string) {
 		mark := map[string]string{"ok": "ok  ", "warn": "warn", "info": "info"}[h.Level]
 		fmt.Fprintf(out, "[%s] data    %s\n", mark, h.Message)
 	}
+}
+
+// homePermWarnings reports a data directory other users can enter, or secret-bearing files they can read. The
+// database and reports are written owner-only by Babylon, but a directory created earlier (or by another tool)
+// may be more open. Nothing is changed: that is the owner's decision.
+func homePermWarnings(home string) []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	var w []string
+	if fi, err := os.Stat(home); err == nil && fi.Mode().Perm()&0o077 != 0 {
+		w = append(w, fmt.Sprintf("%s is accessible to other users (mode %04o); run: chmod 700 %s", home, fi.Mode().Perm(), home))
+	}
+	for _, name := range []string{"babylon.db", "notify.yaml", "known_hosts", "feed-update.json"} {
+		if fi, err := os.Stat(filepath.Join(home, name)); err == nil && fi.Mode().Perm()&0o077 != 0 {
+			w = append(w, fmt.Sprintf("%s is readable by other users (mode %04o); run: chmod 600 %s", name, fi.Mode().Perm(), filepath.Join(home, name)))
+		}
+	}
+	return w
 }

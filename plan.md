@@ -131,7 +131,7 @@ Tiers decide what gets built. **A** = after G-tracks, in this order. **B** = onl
 | B8 | Scan windows and blackout calendar |
 | B9 | Authorization record per scan (operator, scope, flags) exportable as an attestation |
 | B10 | Faster scans: `ssl-*` scripts only where TLS is plausible |
-| B11 | Hardening Babylon itself: run `gosec`, 0600 on DB and reports, optional report encryption, web token rotation, test that reports never contain credentials |
+| B11 | Hardening Babylon itself: run `gosec`, 0600 on DB and reports, optional report encryption, web token rotation, test that reports never contain credentials. **Done 2026-12-01 except `gosec`** (see STATUS) |
 | B12 | Pack authoring guide, template and CI helper; signed community packs |
 
 ### Tier C: parked
