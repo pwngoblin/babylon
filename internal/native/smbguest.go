@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 
 	"babylon/internal/policy"
 )
@@ -29,20 +30,24 @@ const smbMaxEntries = 50
 // so anyone can connect. It then lists share names and, for each non-hidden
 // share, counts the entries in the root directory. It never reads file contents
 // and never writes. Replaced in tests.
-var smbGuestProbe = func(host string, port int) ([]smbShare, error) {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 4*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+var smbGuestProbe = func(host string, port int) (shares []smbShare, err error) {
+	// The server is untrusted. Parsing its replies must never take the scan down: a panic in the SMB library
+	// (see GO-2026-5051 for the class of bug) becomes an error for this one check.
+	defer func() {
+		if r := recover(); r != nil {
+			shares, err = nil, fmt.Errorf("SMB reply could not be parsed (%v)", r)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	var rnd [6]byte
 	_, _ = rand.Read(rnd[:])
 	d := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: "babylon-" + hex.EncodeToString(rnd[:]), Password: ""}}
-	sess, err := d.Dial(conn)
+	sess, err := d.Dial(ctx, net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
+	sess = sess.WithContext(ctx)
 	defer sess.Logoff()
 	names, err := sess.ListSharenames()
 	if err != nil {

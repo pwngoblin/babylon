@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"babylon/internal/store"
@@ -43,7 +44,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if res.Files != 4 { // db, known_hosts, notify.yaml, audits/a.yaml
 		t.Fatalf("files = %d", res.Files)
 	}
-	if fi, _ := os.Stat(dest); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(dest); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows has no unix modes
 		t.Errorf("archive mode %v", fi.Mode())
 	}
 	// never overwrites
@@ -66,7 +67,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	}
 	for _, p := range []string{"notify.yaml", "audits/a.yaml", "known_hosts"} {
 		fi, err := os.Stat(filepath.Join(newHome, p))
-		if err != nil || fi.Mode().Perm()&0o077 != 0 {
+		if err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0) {
 			t.Errorf("%s: %v %v", p, err, fi)
 		}
 	}
