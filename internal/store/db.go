@@ -6,6 +6,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,12 @@ var migrationsFS embed.FS
 func Open(path string) (*sql.DB, error) {
 	dsn := path
 	if path != ":memory:" {
+		// The database holds scan results, triage reasons and audit evidence: owner-only, whatever the umask.
+		// SQLite gives the -wal and -shm files the same mode as the main file.
+		if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600); err == nil {
+			f.Close()
+		}
+		_ = os.Chmod(path, 0o600)
 		dsn = "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
 	} else {
 		dsn = "file::memory:?_pragma=foreign_keys(1)"
@@ -37,6 +44,13 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrate(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if path != ":memory:" {
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			if _, err := os.Stat(path + suffix); err == nil {
+				_ = os.Chmod(path+suffix, 0o600)
+			}
+		}
 	}
 	return db, nil
 }

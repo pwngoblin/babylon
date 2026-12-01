@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -50,5 +51,23 @@ func TestNucleiSelfTestIsSkippedWithoutTemplates(t *testing.T) {
 	fakeNucleiBin(t, "exit 0")
 	if detail, ok, ran := nucleiSelfTest(context.Background(), t.TempDir(), time.Second); !ok || ran || !strings.Contains(detail, "update-feeds") {
 		t.Fatalf("%q ok=%v ran=%v", detail, ok, ran)
+	}
+}
+
+func TestHomePermWarnings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix modes")
+	}
+	home := t.TempDir()
+	os.Chmod(home, 0o700)
+	os.WriteFile(filepath.Join(home, "babylon.db"), nil, 0o600)
+	if w := homePermWarnings(home); len(w) != 0 {
+		t.Fatalf("tight home warned: %v", w)
+	}
+	os.Chmod(home, 0o755)
+	os.Chmod(filepath.Join(home, "babylon.db"), 0o644)
+	w := strings.Join(homePermWarnings(home), "\n")
+	if !strings.Contains(w, "accessible to other users") || !strings.Contains(w, "babylon.db is readable") {
+		t.Fatalf("warnings: %q", w)
 	}
 }
