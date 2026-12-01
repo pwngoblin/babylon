@@ -72,6 +72,9 @@ func newDoctorCmd() *cobra.Command {
 					failed = true
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "[%s] nuclei  self-test: %s\n", mark, detail)
+				if w := nucleiBuildWarning(cmd.Context()); w != "" {
+					fmt.Fprintf(cmd.OutOrStdout(), "[warn] nuclei  build: %s\n", w)
+				}
 			}
 			doctorData(cmd.Context(), cmd.OutOrStdout(), home)
 			fmt.Fprintf(cmd.OutOrStdout(), "[info] privileges: %s\n", privilegeNote())

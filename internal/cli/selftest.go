@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -58,4 +59,24 @@ func nucleiSelfTest(ctx context.Context, templatesDir string, deadline time.Dura
 			"Web and CVE template checks will stall on this machine; see docs/known-issues.md", deadline, err), false, true
 	}
 	return fmt.Sprintf("completed a 12-template run in %s", took), true, true
+}
+
+// nucleiBuildWarning says when the installed Nuclei was built with a Go release that one of its dependencies (the sonic
+// JSON library) does not support. Such a build prints "sonic/ast only supports (go1.17~1.26 ...)" on every start, and
+// on the lab it hangs on ordinary templates (the Go 1.26 build of the same release does not). The self-test above does
+// not catch it: it passes on the same binary. Empty when the build looks fine or Nuclei could not be asked.
+func nucleiBuildWarning(ctx context.Context) string {
+	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(cctx, "nuclei", "-version").CombinedOutput()
+	return sonicWarning(string(out))
+}
+
+func sonicWarning(output string) string {
+	if !strings.Contains(output, "sonic/ast only supports") {
+		return ""
+	}
+	return "this Nuclei was built with a Go release its JSON library does not support (it prints a 'sonic/ast only supports' warning); " +
+		"templates can hang. Use a build made with Go 1.26 or older, for example: " +
+		"GOTOOLCHAIN=go1.26.0 go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1 (see docs/known-issues.md)"
 }
