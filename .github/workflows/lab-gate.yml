@@ -32,11 +32,22 @@ jobs:
         run: ./babylon lab up
       - name: Scan the lab and score it
         # exits non-zero below the recall threshold or on any forbidden finding
+        shell: bash   # explicit bash enables pipefail, so a failing `lab run` is not hidden by `tee`
         run: ./babylon lab run --json | tee lab-result.json
+      - name: Check match precision against CVE descriptions
+        # fails when a version match contradicts the CVE's own description (a false-positive regression)
+        run: |
+          id=$(./babylon scans list | awk '/lab/{print $1; exit}')
+          ./babylon scans export "$id" --format json > lab-report.json
+          python3 deploy/lab/oracle/precision.py --fail-on-inconsistent lab-report.json "$HOME/.babylon/babylon.db"
       - name: Keep the result
         if: always()
         uses: actions/upload-artifact@v4
-        with: {name: lab-result, path: lab-result.json}
+        with:
+          name: lab-result
+          path: |
+            lab-result.json
+            lab-report.json
       - name: Stop the lab
         if: always()
         run: ./babylon lab down

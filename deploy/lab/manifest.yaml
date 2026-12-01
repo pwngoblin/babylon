@@ -30,7 +30,7 @@ expected:
   - {id: nginx-116-version, port: 18082, title: "nginx", min_confidence: confirmed, needs: nuclei}
   - {id: openssh-84-cves, port: 12222, product: "openssh", min_confidence: tentative}
   - {id: redis-50-cves, port: 16379, product: "redis", min_confidence: tentative}
-  - {id: vsftpd-cve, port: 12121, cve: CVE-2021-30047, min_confidence: firm, needs: nuclei}
+  - {id: vsftpd-cve, port: 12121, cve: CVE-2021-30047, min_confidence: tentative, needs: nuclei, note: "the only source is a Nuclei template that reads the banner version (vsftpd < 3.0.3 - DoS), and NVD lists the CVE for 3.0.3 only, so version-based is the honest ceiling. Was firm before the first full Nuclei run measured it (2026-12-01); the finding itself was always present"}
   # ---- web applications (detection, not DAST) ----
   - {id: juice-shop-detected, port: 13000, title: "juice", min_confidence: confirmed, needs: nuclei}
   - {id: security-headers, port: 13000, title: "security headers", min_confidence: confirmed, needs: nuclei}
