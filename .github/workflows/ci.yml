@@ -42,3 +42,15 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version-file: go.mod}
       - run: go test -short -run 'TestRepoManifestIsValid' ./internal/lab
+
+  fuzz-smoke:
+    name: fuzz parsers (15 s each)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      # Parsers for banners, Nmap XML, network replies, host output and downloaded feeds must not panic.
+      # A failing input is printed in the log; commit it under testdata/fuzz/ as a regression test.
+      - run: scripts/fuzz.sh 15s
