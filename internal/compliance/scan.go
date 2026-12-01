@@ -3,7 +3,9 @@ package compliance
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
+	"babylon/internal/audit"
 	"babylon/internal/pack"
 	"babylon/internal/store"
 )
@@ -16,6 +18,18 @@ func DefaultRegistry(packDir string) (map[string][]string, error) {
 		return nil, err
 	}
 	pc := map[string][]string{}
+	// User audit rules live beside the check packs (home/audits).
+	var auditDir string
+	if packDir != "" {
+		auditDir = filepath.Join(filepath.Dir(packDir), "audits")
+	}
+	rules, err := audit.LoadDeclDir(auditDir)
+	if err != nil {
+		return nil, err
+	}
+	for id, c := range audit.DeclControls(rules) {
+		pc[id] = c
+	}
 	for _, d := range defs {
 		if len(d.Controls) > 0 {
 			pc[d.ID] = d.Controls

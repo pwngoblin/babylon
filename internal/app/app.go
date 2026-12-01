@@ -224,7 +224,11 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 			return out, fmt.Errorf("scan %d is a credentialed scan: supply the credentials again (--ssh-user, --winrm-user or --db-user, with passwords from the environment); they are never stored", id)
 		}
 		if a.SSH != nil {
-			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo}
+			userRules, err := audit.LoadDeclDir(filepath.Join(a.Home, "audits"))
+			if err != nil {
+				return out, fmt.Errorf("user audit rules: %w", err)
+			}
+			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo, UserRules: userRules}
 		}
 		if a.DB != nil {
 			sopt.DBAudit = &scan.DBAuditConfig{Creds: *a.DB}

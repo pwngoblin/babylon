@@ -30,6 +30,8 @@ type AuditConfig struct {
 	HostKeys audit.HostKeyPolicy
 	// Sudo (opt-in) lets the collector run a fixed set of read-only commands through `sudo -n`.
 	Sudo bool
+	// UserRules are declarative rules from ~/.babylon/audits, loaded and validated by the caller.
+	UserRules []audit.DeclRule
 	// Connect opens a session to a host; nil uses SSH. Tests inject a fake.
 	Connect func(ctx context.Context, host string) (audit.Runner, func(), error)
 }
@@ -184,7 +186,13 @@ func auditHost(ctx, bg context.Context, st *store.Store, cfg *AuditConfig, scanI
 
 	// Hardening rules.
 	var cfgRes []store.ConfigResult
-	for _, r := range audit.RulesFor(facts) {
+	rules := audit.RulesFor(facts)
+	for _, d := range cfg.UserRules {
+		if d.Applies(facts) {
+			rules = append(rules, d.Rule())
+		}
+	}
+	for _, r := range rules {
 		res := r.Eval(facts)
 		switch res.Status {
 		case audit.Unknown:

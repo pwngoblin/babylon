@@ -37,6 +37,7 @@ Goal: the guide's dedupe key. The same CVE seen by Nuclei, the banner matcher an
 - Exit: a CVE finding in JSON shows its CWE; `babylon checks validate` rejects a bad vector; all built-in packs still pass.
 
 ### G3. Declarative local audit rules (credentialed packs)
+> **G3 built 2026-12-01** (see STATUS). Open: porting a Go rule as proof, Windows/macOS sources.
 Goal: a Nessus `.audit`-style layer, so local checks are data, with fixtures, controls and no recompile.
 - Rule kinds, evaluated **only on facts the audit already collected** (no new commands, so the Go command allowlist stays the single place that decides what runs on a host):
   - `package`: name or source name, ecosystem comparator (dpkg, rpm, apk), `fixed` version or range; for software OSV does not cover or for internal advisories.
