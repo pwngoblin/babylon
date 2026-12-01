@@ -150,7 +150,11 @@ func hitToFinding(s store.ServiceInfo, h matcher.Hit) model.Finding {
 		desc = strings.ToValidUTF8(desc[:1500], "") + "…"
 	}
 	var ev strings.Builder
-	fmt.Fprintf(&ev, "Detected %s %s on %d/%s (Nmap service detection)\nNVD affected range for %s:%s: %s", prod, h.Version, s.Port, s.Proto, h.Vendor, h.Product, h.Range)
+	source := "NVD affected range"
+	if h.Basis == "vendor-cna" {
+		source = "Vendor (CNA) affected range"
+	}
+	fmt.Fprintf(&ev, "Detected %s %s on %d/%s (Nmap service detection)\n%s for %s:%s: %s", prod, h.Version, s.Port, s.Proto, source, h.Vendor, h.Product, h.Range)
 	if h.Vector != "" {
 		fmt.Fprintf(&ev, "\nCVSS vector: %s", h.Vector)
 	}

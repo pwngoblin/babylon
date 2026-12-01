@@ -2,6 +2,7 @@ package matcher
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"babylon/internal/store"
@@ -258,5 +259,67 @@ func TestMariaDBHandshakePrefixDoesNotMatchMariaDB55(t *testing.T) {
 		if got := UnwrapMariaDB(in); got != want {
 			t.Errorf("UnwrapMariaDB(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestVendorCNARangeAddsATentativeHitWhereNVDDisagrees(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	// NVD's configuration starts at 2.4.60; the vendor's own record says 2.4.0 through 2.4.68 (CVE-2026-47360).
+	if err := st.UpsertCVEs(ctx, []store.CVERecord{
+		{ID: "CVE-2026-47360", Description: "mod_session_cookie leak", CVSS: fl(5.3), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.60", EndExcl: "2.4.69"}}},
+		{ID: "CVE-2026-50000", Description: "agrees with NVD", CVSS: fl(5), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndExcl: "2.4.60"}}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddCVEListRanges(ctx, []store.CVERecord{
+		{ID: "CVE-2026-47360", CNAMatches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndIncl: "2.4.68"}}},
+		{ID: "CVE-2026-50000", CNAMatches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndExcl: "2.4.60"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{Port: 80, Product: "Apache httpd", Version: "2.4.49", CPEs: []string{"cpe:/a:apache:http_server:2.4.49"}}
+	hits, _, err := Match(ctx, st, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Hit{}
+	for _, h := range hits {
+		by[h.CVE] = h
+	}
+	d := by["CVE-2026-47360"]
+	if d.CVE == "" || d.Basis != "vendor-cna" || d.Confidence != "tentative" || !strings.Contains(d.Caveat, "disagree") || d.Range != ">= 2.4.0, <= 2.4.68" {
+		t.Fatalf("vendor-only hit: %+v", d)
+	}
+	a := by["CVE-2026-50000"]
+	if a.CVE == "" || a.Basis != "" || a.Confidence == "tentative" {
+		t.Fatalf("a CVE both sources agree on must stay an ordinary NVD hit: %+v", a)
+	}
+	if len(hits) != 2 {
+		t.Fatalf("each CVE once: %+v", hits)
+	}
+	// a version outside the vendor's range is not reported
+	hits, _, _ = Match(ctx, st, Service{Port: 80, Version: "2.4.70", CPEs: []string{"cpe:/a:apache:http_server:2.4.70"}})
+	if len(hits) != 0 {
+		t.Fatalf("2.4.70: %+v", hits)
+	}
+	// the NVD import never deletes the vendor ranges, and re-importing replaces rather than duplicates them
+	st.AddCVEListRanges(ctx, []store.CVERecord{{ID: "CVE-2026-47360", CNAMatches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndIncl: "2.4.68"}}}})
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM cpe_match WHERE cve_id='CVE-2026-47360' AND source='cna'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("cna rows = %d", n)
+	}
+	st.UpsertCVEs(ctx, []store.CVERecord{{ID: "CVE-2026-47360", Description: "x", Status: "Analyzed", Matches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.60", EndExcl: "2.4.69"}}}}, nil)
+	db.QueryRow(`SELECT COUNT(*) FROM cpe_match WHERE cve_id='CVE-2026-47360' AND source='cna'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("an NVD update removed the vendor range: %d", n)
 	}
 }

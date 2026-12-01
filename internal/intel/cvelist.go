@@ -33,6 +33,10 @@ type cve5 struct {
 }
 
 type cve5Container struct {
+	Provider struct {
+		OrgID     string `json:"orgId"`
+		ShortName string `json:"shortName"`
+	} `json:"providerMetadata"`
 	Descriptions []struct {
 		Lang  string `json:"lang"`
 		Value string `json:"value"`
@@ -57,6 +61,31 @@ var (
 	saneVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+~:-]{0,60}$`)
 	nonName     = regexp.MustCompile(`[^a-z0-9_.-]+`)
 )
+
+// isVendorCNA reports whether the CNA that published the record is the vendor of the affected product (Apache
+// Software Foundation publishing for Apache HTTP Server), as opposed to a CNA of last resort such as MITRE writing
+// about someone else's software. Only a vendor knows its own version history well enough to overrule NVD's
+// configuration, so only its ranges are kept. The test is deliberately strict: the CNA's short name must be at
+// least three characters and appear inside the normalised vendor name.
+func isVendorCNA(shortName, vendor string) bool {
+	norm := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				return r
+			}
+			if r >= 'A' && r <= 'Z' {
+				return r + 32
+			}
+			return -1
+		}, s)
+	}
+	cna, v := norm(shortName), norm(vendor)
+	switch cna {
+	case "", "mitre", "cisa", "cve", "github", "vulncheck", "jpcert", "certcc", "cert":
+		return false
+	}
+	return len(cna) >= 3 && strings.Contains(v, cna)
+}
 
 // cpeName normalises a free-text CNA vendor/product into CPE naming style.
 func cpeName(s string) string {
@@ -109,7 +138,8 @@ func ParseCVE5(b []byte) (rec store.CVERecord, ok bool, err error) {
 		}
 	}
 	seen := map[store.CPEMatch]bool{}
-	for _, c := range append([]cve5Container{d.Containers.CNA}, d.Containers.ADP...) {
+	cnaSeen := map[store.CPEMatch]bool{}
+	for ci, c := range append([]cve5Container{d.Containers.CNA}, d.Containers.ADP...) {
 		for _, a := range c.Affected {
 			type vp struct{ v, p string }
 			var names []vp
@@ -162,6 +192,10 @@ func ParseCVE5(b []byte) (rec store.CVERecord, ok bool, err error) {
 					if !seen[mm] {
 						seen[mm] = true
 						rec.Matches = append(rec.Matches, mm)
+					}
+					if ci == 0 && isVendorCNA(c.Provider.ShortName, a.Vendor) && !cnaSeen[mm] {
+						cnaSeen[mm] = true
+						rec.CNAMatches = append(rec.CNAMatches, mm)
 					}
 				}
 			}
@@ -308,7 +342,7 @@ func SyncCVEList(ctx context.Context, f *Fetcher, st *store.Store, apiURL, tmpDi
 	if rel.Tag == "" {
 		return 0, false, fmt.Errorf("cvelistV5 release info has no tag")
 	}
-	if cur.Version == rel.Tag+"|"+strconv.Itoa(minYear) {
+	if cur.Version == rel.Tag+"|"+strconv.Itoa(minYear)+"|cna3" { // "cna3": vendor-CNA ranges are stored, aligned to NVD names (older imports lack them)
 		return cur.Count, false, nil
 	}
 	assetURL := ""
@@ -339,6 +373,6 @@ func SyncCVEList(ctx context.Context, f *Fetcher, st *store.Store, apiURL, tmpDi
 	if err != nil {
 		return total, false, err
 	}
-	err = st.SetFeed(ctx, store.FeedInfo{Name: "cvelist", Version: rel.Tag + "|" + strconv.Itoa(minYear), Count: total})
+	err = st.SetFeed(ctx, store.FeedInfo{Name: "cvelist", Version: rel.Tag + "|" + strconv.Itoa(minYear) + "|cna3", Count: total})
 	return total, err == nil, err
 }

@@ -684,3 +684,48 @@ func TestSyncMSRC(t *testing.T) {
 		t.Errorf("a fully patched host is missing %+v", miss)
 	}
 }
+
+func TestVendorCNADetection(t *testing.T) {
+	for _, c := range []struct {
+		cna, vendor string
+		want        bool
+	}{
+		{"apache", "Apache Software Foundation", true},
+		{"hashicorp", "HashiCorp", true},
+		{"redhat", "Red Hat", true},
+		{"openssl", "OpenSSL", true},
+		{"mitre", "MariaDB", false},
+		{"mitre", "mitre", false},
+		{"github_M", "GitHub", false}, // a CNA for many projects, not the vendor of what it lists
+		{"cisa", "cisa", false},
+		{"", "Acme", false},
+		{"ab", "abc", false}, // too short to mean anything
+		{"acme", "Foo Inc", false},
+	} {
+		if got := isVendorCNA(c.cna, c.vendor); got != c.want {
+			t.Errorf("isVendorCNA(%q, %q) = %v, want %v", c.cna, c.vendor, got, c.want)
+		}
+	}
+}
+
+func TestParseCVE5KeepsOnlyTheVendorsOwnRangesAsCNARanges(t *testing.T) {
+	vendor := `{"cveMetadata":{"cveId":"CVE-2026-2222","state":"PUBLISHED"},"containers":{"cna":{
+	  "providerMetadata":{"orgId":"x","shortName":"apache"},"descriptions":[{"lang":"en","value":"d"}],
+	  "affected":[{"vendor":"Apache Software Foundation","product":"Apache HTTP Server","versions":[{"version":"2.4.0","lessThanOrEqual":"2.4.68","status":"affected","versionType":"semver"}]}]}}}`
+	rec, ok, err := ParseCVE5([]byte(vendor))
+	if err != nil || !ok || len(rec.CNAMatches) != 1 || rec.CNAMatches[0].StartIncl != "2.4.0" || rec.CNAMatches[0].EndIncl != "2.4.68" {
+		t.Fatalf("vendor CNA: %+v %v %v", rec.CNAMatches, ok, err)
+	}
+	mitre := strings.Replace(vendor, `"shortName":"apache"`, `"shortName":"mitre"`, 1)
+	rec, ok, _ = ParseCVE5([]byte(mitre))
+	if !ok || len(rec.Matches) != 1 || len(rec.CNAMatches) != 0 {
+		t.Fatalf("a CNA of last resort must not produce vendor ranges: %+v", rec)
+	}
+	// Vulnrichment (an ADP container) is never the vendor, even when its names match
+	adp := `{"cveMetadata":{"cveId":"CVE-2026-3333","state":"PUBLISHED"},"containers":{"cna":{"providerMetadata":{"shortName":"mitre"},"descriptions":[{"lang":"en","value":"d"}]},
+	  "adp":[{"providerMetadata":{"shortName":"apache"},"affected":[{"vendor":"apache","product":"http_server","versions":[{"version":"2.4.0","lessThan":"2.4.5","status":"affected"}]}]}]}}`
+	rec, ok, _ = ParseCVE5([]byte(adp))
+	if !ok || len(rec.CNAMatches) != 0 {
+		t.Fatalf("ADP ranges treated as the vendor's: %+v", rec.CNAMatches)
+	}
+}
