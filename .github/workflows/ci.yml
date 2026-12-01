@@ -10,6 +10,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25   # a normal run takes about 3 minutes; bound a stuck runner
     # Windows has never been run for real; keep it visible but non-blocking until it is.
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
