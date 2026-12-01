@@ -150,6 +150,9 @@ Defects found:
 - **D5 (new, validity, open):** a finding row keeps the title, synopsis, remediation and `version` of the first scan that created it (`RecordFinding` only fills empty fields). After a package is upgraded but is still affected by that CVE's later fix, later reports show the old installed version. Needs per-occurrence snapshots of those fields.
 Limits: aarch64 images only; oracles are the OS's own package manager, which for Debian/Alpine uses the same advisory family as the data source, so this proves matching and version ordering, not advisory completeness.
 
+## D5: per-scan text for package findings (2026-12-01)
+Migration 14 adds `finding_snapshot`. When a credentialed-audit finding is recorded and its title or installed version differs from the shared finding row (first scan wins there), that scan's own title, synopsis, description, remediation, product and version are stored for that scan; `ListFindings` and `FindingRefs` read the snapshot first. Fingerprints, triage and history diffs are untouched (still one finding). Only engine `audit` is snapshotted: findings from several engines legitimately share one row (a test pins that the cpematch engine is not). Not covered: `cpematch` findings whose title names a version, and the triage list view, which still shows the shared row's title. Tested with three scans (1.0, then 1.1 twice); not run against a real upgrade on a lab host.
+
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.
 - No Greenbone/OpenVAS or Tenable content. Non-destructive checks only. Credentials come from env vars per scan and are never stored.
