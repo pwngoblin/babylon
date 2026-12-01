@@ -246,7 +246,7 @@ type OSVAffected struct {
 // "Ecosystem:release" variants) with the fresh dump, in one transaction.
 func (s *Store) ReplaceOSVEcosystem(ctx context.Context, ecosystem string, recs []OSVRecord, feed FeedInfo) error {
 	return s.W.Do(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM osv_affected WHERE ecosystem=? OR ecosystem LIKE ? ESCAPE '\'`, ecosystem, escapeLike(ecosystem)+`:%`); err != nil {
+		if _, err := tx.Exec(`DELETE FROM osv_affected WHERE `+ecosystemMatch("ecosystem"), ecosystemArgs(ecosystem)...); err != nil {
 			return err
 		}
 		adv, err := tx.Prepare(`INSERT INTO osv_advisory(id,modified,summary,details,severity_json) VALUES(?,?,?,?,?)
@@ -260,7 +260,7 @@ func (s *Store) ReplaceOSVEcosystem(ctx context.Context, ecosystem string, recs 
 			return err
 		}
 		defer al.Close()
-		af, err := tx.Prepare(`INSERT INTO osv_affected(advisory_id,ecosystem,package,introduced,fixed,last_affected,versions_json) VALUES(?,?,?,?,?,?,?)`)
+		af, err := tx.Prepare(`INSERT INTO osv_affected(advisory_id,ecosystem,package,introduced,fixed,last_affected) VALUES(?,?,?,?,?,?)`)
 		if err != nil {
 			return err
 		}
@@ -279,12 +279,7 @@ func (s *Store) ReplaceOSVEcosystem(ctx context.Context, ecosystem string, recs 
 				}
 			}
 			for _, a := range r.Affected {
-				var vj any
-				if len(a.Versions) > 0 {
-					b, _ := json.Marshal(a.Versions)
-					vj = string(b)
-				}
-				if _, err := af.Exec(r.ID, a.Ecosystem, a.Package, nullable(a.Introduced), nullable(a.Fixed), nullable(a.LastAffected), vj); err != nil {
+				if _, err := af.Exec(r.ID, a.Ecosystem, a.Package, nullable(a.Introduced), nullable(a.Fixed), nullable(a.LastAffected)); err != nil {
 					return err
 				}
 			}
@@ -298,10 +293,15 @@ func (s *Store) ReplaceOSVEcosystem(ctx context.Context, ecosystem string, recs 
 	})
 }
 
-func escapeLike(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s)
+// ecosystemMatch is the SQL predicate for "this ecosystem or any of its ":"-suffixed variants" ("Debian:12" matches
+// "Debian:12" and "Ubuntu:22.04:LTS" matches "Ubuntu:22.04:LTS:..." but never "Debian:121"). It is a range, not
+// LIKE: an OR with LIKE stops SQLite using idx_osv_pkg and scans all 7.8 million rows (3.9 s against 0.01 s on a real
+// database). ';' is the character after ':'. Use ecosystemArgs for its three arguments.
+func ecosystemMatch(col string) string {
+	return "(" + col + "=? OR (" + col + ">=? AND " + col + "<?))"
 }
+
+func ecosystemArgs(eco string) []any { return []any{eco, eco + ":", eco + ";"} }
 
 func truncate(s string, n int) string {
 	if len(s) <= n {
@@ -381,7 +381,7 @@ func (s *Store) OSVForPackages(ctx context.Context, ecoPrefix string, names []st
 	for start := 0; start < len(names); start += 200 {
 		end := min(start+200, len(names))
 		chunk := names[start:end]
-		args := []any{ecoPrefix, escapeLike(ecoPrefix) + `:%`}
+		args := ecosystemArgs(ecoPrefix)
 		ph := make([]string, len(chunk))
 		for i, n := range chunk {
 			ph[i] = "?"
@@ -389,7 +389,7 @@ func (s *Store) OSVForPackages(ctx context.Context, ecoPrefix string, names []st
 		}
 		rows, err := s.DB.QueryContext(ctx, `SELECT a.advisory_id, a.package, COALESCE(a.introduced,''), COALESCE(a.fixed,''), COALESCE(a.last_affected,''), COALESCE(v.summary,'')
 			FROM osv_affected a LEFT JOIN osv_advisory v ON v.id=a.advisory_id
-			WHERE (a.ecosystem=? OR a.ecosystem LIKE ? ESCAPE '\') AND a.package IN (`+strings.Join(ph, ",")+`)`, args...)
+			WHERE `+ecosystemMatch("a.ecosystem")+` AND a.package IN (`+strings.Join(ph, ",")+`)`, args...)
 		if err != nil {
 			return nil, err
 		}
