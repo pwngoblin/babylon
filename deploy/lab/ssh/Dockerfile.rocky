@@ -1,4 +1,5 @@
-FROM rockylinux:8
+ARG BASE=rockylinux:8
+FROM ${BASE}
 RUN dnf -y install openssh-server passwd && dnf clean all && ssh-keygen -A \
  && useradd -m audit && echo 'audit:labpass123' | chpasswd
 # The image has no init system, so /run/nologin ("System is booting up") is never removed and PAM refuses every non-root login.
