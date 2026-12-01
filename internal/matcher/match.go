@@ -52,6 +52,7 @@ func targets(s Service) []target {
 	var out []target
 	seen := map[string]bool{}
 	add := func(v, p, ver string) {
+		ver = UnwrapMariaDB(ver)
 		if v == "" || p == "" || ver == "" {
 			return
 		}
