@@ -43,3 +43,6 @@ Design and build **Babylon**, a lightweight, local-first vulnerability and confi
 1. Propose the exact repository directory structure and SQLite schema for `babylon`.
 2. Provide a clean, modular implementation plan starting with the MVP (Nmap XML ingestion + Nuclei orchestration + SQLite deduplication + Markdown/JSON report generator), followed by Phase 2 (authenticated SSH package auditing against cached OSV.dev data and scan diffing).
 3. Write the core orchestration and data-model code cleanly with proper error handling, timeouts, and subprocess management.
+
+## Progress bar
+The README progress percentage is generated from `docs/roadmap/PROGRESS.md`. Before finishing a track, read `docs/roadmap/PROGRESS-NOTES.md` and update the table and bar in the same PR (`python3 -I scripts/progress.py`).
