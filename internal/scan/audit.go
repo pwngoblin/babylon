@@ -306,6 +306,16 @@ func packageFindings(ctx context.Context, st *store.Store, addr string, vulns []
 		if label == "" {
 			label = v.Advisory
 		}
+		synopsis := fmt.Sprintf("Installed package %s %s is older than the vendor-fixed version %s.", v.SrcName, v.Installed, v.Fixed)
+		remediation := fmt.Sprintf("Upgrade %s to %s or later. Command: %s", v.SrcName, v.Fixed, installCmd(v.Scheme, bins))
+		evidence := fmt.Sprintf("Installed %s %s (packages: %s)\nFixed in %s per %s (%s)\nVersion comparison used %s rules, so distribution backports are honoured.",
+			v.SrcName, v.Installed, strings.Join(bins, ", "), v.Fixed, v.Advisory, v.Ecosystem, v.Scheme)
+		if v.ProOnly {
+			synopsis += " The fix is published only for Ubuntu Pro (Expanded Security Maintenance)."
+			remediation = fmt.Sprintf("Attach Ubuntu Pro (`pro attach`) so the ESM archive is enabled, then upgrade %s to %s or later (%s), or move to a release that is still in standard support.",
+				v.SrcName, v.Fixed, installCmd(v.Scheme, bins))
+			evidence += "\nThe standard Ubuntu archive has no fix for this release; only the Ubuntu Pro (ESM) stream does, so apt on a host without Pro will not offer it."
+		}
 		out = append(out, model.Finding{
 			// Identity includes the source package so two packages affected by one CVE stay separate.
 			Fingerprint: correlate.Fingerprint(addr, 0, "pkg:"+v.SrcName, cves, "pkg:"+v.Advisory),
@@ -313,14 +323,13 @@ func packageFindings(ctx context.Context, st *store.Store, addr string, vulns []
 			Title:       fmt.Sprintf("%s: %s %s", label, v.SrcName, v.Installed),
 			Family:      "Outdated package",
 			Severity:    sev, CVSS: cvss, CVEs: cves,
-			Synopsis:    fmt.Sprintf("Installed package %s %s is older than the vendor-fixed version %s.", v.SrcName, v.Installed, v.Fixed),
+			Synopsis:    synopsis,
 			Description: strings.TrimSpace(v.Summary),
-			Remediation: fmt.Sprintf("Upgrade %s to %s or later. Command: %s", v.SrcName, v.Fixed, installCmd(v.Scheme, bins)),
+			Remediation: remediation,
 			Solution:    "VendorFix",
 			Confidence:  model.ConfConfirmed, Detection: "version", Engine: "audit", EngineRef: "osv:" + v.Advisory,
-			Evidence: fmt.Sprintf("Installed %s %s (packages: %s)\nFixed in %s per %s (%s)\nVersion comparison used %s rules, so distribution backports are honoured.",
-				v.SrcName, v.Installed, strings.Join(bins, ", "), v.Fixed, v.Advisory, v.Ecosystem, v.Scheme),
-			Product: rootPackage(v), Version: v.Installed,
+			Evidence: evidence,
+			Product:  rootPackage(v), Version: v.Installed,
 		})
 	}
 	return out

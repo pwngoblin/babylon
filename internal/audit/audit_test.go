@@ -413,3 +413,75 @@ func TestSudoRunnerElevatesOnlyTableAndFallsBack(t *testing.T) {
 		t.Fatalf("non-table command was elevated: %q", in.calls)
 	}
 }
+
+// prefixSrc answers by ecosystem prefix, like the store does.
+type prefixSrc map[string][]store.PkgAdvisory
+
+func (p prefixSrc) OSVForPackages(_ context.Context, prefix string, names []string) ([]store.PkgAdvisory, error) {
+	var out []store.PkgAdvisory
+	for _, a := range p[prefix] {
+		for _, n := range names {
+			if a.Package == n {
+				out = append(out, a)
+			}
+		}
+	}
+	return out, nil
+}
+
+func TestUbuntuProOnlyFixesAreReportedAndLabelled(t *testing.T) {
+	f := &Facts{OS: OSInfo{ID: "ubuntu", VersionID: "20.04"}, Packages: []Package{
+		{Name: "gpgv", Version: "2.2.19-3ubuntu2.4", SrcName: "gnupg2", SrcVersion: "2.2.19-3ubuntu2.4"},
+		{Name: "bash", Version: "5.0-6ubuntu1.1", SrcName: "bash", SrcVersion: "5.0-6ubuntu1.1"},
+		{Name: "tar", Version: "1.30+dfsg-7ubuntu0.20.04.1", SrcName: "tar", SrcVersion: "1.30+dfsg-7ubuntu0.20.04.1"},
+	}}
+	src := prefixSrc{
+		"Ubuntu:20.04": {
+			{Advisory: "USN-1-1", Package: "gnupg2", Fixed: "2.2.19-3ubuntu2.4", CVEs: []string{"CVE-2025-30258"}},
+			{Advisory: "USN-2-1", Package: "tar", Fixed: "1.30+dfsg-7ubuntu0.20.04.4", CVEs: []string{"CVE-2024-1111"}},
+		},
+		"Ubuntu:Pro:20.04": {
+			// only in Pro: reported
+			{Advisory: "USN-7946-1", Package: "gnupg2", Fixed: "2.2.19-3ubuntu2.5+esm1", CVEs: []string{"CVE-2025-68973"}},
+			// the standard archive already decided this CVE for tar (host is affected there, with a lower fix): standard wins
+			{Advisory: "USN-2-2", Package: "tar", Fixed: "1.30+dfsg-7ubuntu0.20.04.4+esm1", CVEs: []string{"CVE-2024-1111"}},
+			// the standard archive says gnupg2 is patched for CVE-2025-30258: a Pro record must not contradict it
+			{Advisory: "USN-1-2", Package: "gnupg2", Fixed: "2.2.19-3ubuntu2.5+esm1", CVEs: []string{"CVE-2025-30258"}},
+			// not installed
+			{Advisory: "USN-9", Package: "zsh", Fixed: "9", CVEs: []string{"CVE-2025-1"}},
+		},
+	}
+	vulns, st, err := MatchPackages(context.Background(), src, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]PkgVuln{}
+	for _, v := range vulns {
+		got[v.CVE] = v
+	}
+	if v, ok := got["CVE-2025-68973"]; !ok || !v.ProOnly || v.Fixed != "2.2.19-3ubuntu2.5+esm1" {
+		t.Errorf("Pro-only CVE: %+v", got)
+	}
+	if v, ok := got["CVE-2024-1111"]; !ok || v.ProOnly || v.Advisory != "USN-2-1" {
+		t.Errorf("standard fix must win over Pro: %+v", got["CVE-2024-1111"])
+	}
+	if _, ok := got["CVE-2025-30258"]; ok {
+		t.Error("Pro record contradicted the standard archive")
+	}
+	if len(vulns) != 2 || st.ProOnly != 1 {
+		t.Errorf("vulns=%d proOnly=%d", len(vulns), st.ProOnly)
+	}
+	// a host that has Pro attached is already at the esm version
+	f.Packages[0].Version, f.Packages[0].SrcVersion = "2.2.19-3ubuntu2.5+esm1", "2.2.19-3ubuntu2.5+esm1"
+	vulns, _, _ = MatchPackages(context.Background(), src, f)
+	for _, v := range vulns {
+		if v.CVE == "CVE-2025-68973" {
+			t.Error("host already on the ESM version was reported")
+		}
+	}
+	// Debian never consults the Pro stream
+	d := &Facts{OS: OSInfo{ID: "debian", VersionID: "12"}, Packages: []Package{{Name: "x", Version: "1", SrcName: "x", SrcVersion: "1"}}}
+	if _, st, _ := MatchPackages(context.Background(), prefixSrc{"Ubuntu:Pro:12": {{Advisory: "A", Package: "x", Fixed: "2", CVEs: []string{"CVE-1"}}}}, d); st.ProOnly != 0 {
+		t.Error("Debian matched a Pro stream")
+	}
+}

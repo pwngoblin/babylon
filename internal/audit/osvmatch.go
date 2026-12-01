@@ -28,6 +28,9 @@ type PkgVuln struct {
 	Summary   string
 	Scheme    string // deb | rpm | apk
 	Ecosystem string
+	// ProOnly: the vendor fix exists only in a paid or extended-support stream (Ubuntu Pro / ESM). The host is
+	// vulnerable, but apt on a host without Pro will not offer the fix.
+	ProOnly bool
 }
 
 // MatchStats say what was and was not checked.
@@ -36,6 +39,7 @@ type MatchStats struct {
 	Unsupported string // non-empty: why package matching was skipped
 	Packages    int
 	Unfixed     int // advisories with no fixed version, not reported (nothing to act on)
+	ProOnly     int // findings whose only fix is in Ubuntu Pro (ESM)
 }
 
 // MatchPackages finds installed packages older than the vendor-fixed version.
@@ -65,48 +69,84 @@ func MatchPackages(ctx context.Context, src AdvisorySource, f *Facts) ([]PkgVuln
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	advs, err := src.OSVForPackages(ctx, prefix, names)
-	if err != nil {
-		return nil, st, err
-	}
 	type key struct{ pkg, ver, id string }
 	best := map[key]PkgVuln{}
 	unfixed := map[string]bool{}
-	for _, a := range advs {
-		for _, p := range bySrc[a.Package] {
-			installed := p.SrcVersion
-			if scheme == "rpm" {
-				installed = p.Version
-			}
-			if !affected(scheme, installed, a) {
-				if a.Fixed == "" && a.LastAffected == "" && introducedOK(scheme, installed, a.Introduced) {
-					unfixed[a.Advisory+"|"+p.Name] = true
+	coveredStd := map[key]bool{}
+	collect := func(advs []store.PkgAdvisory, ecoLabel string, pro bool) {
+		stream := map[key]PkgVuln{}
+		for _, a := range advs {
+			for _, p := range bySrc[a.Package] {
+				installed := p.SrcVersion
+				if scheme == "rpm" {
+					installed = p.Version
 				}
-				continue
-			}
-			ids := a.CVEs
-			if len(ids) == 0 {
-				ids = []string{""}
-			}
-			for _, cve := range ids {
-				id := cve
-				if id == "" {
-					id = a.Advisory
+				ids := a.CVEs
+				if len(ids) == 0 {
+					ids = []string{""}
 				}
-				k := key{p.Name, installed, id}
-				v := PkgVuln{Package: p, SrcName: a.Package, Installed: installed, Advisory: a.Advisory, CVE: cve,
-					Fixed: a.Fixed, Summary: a.Summary, Scheme: scheme, Ecosystem: prefix}
-				// Several advisories can cover one CVE; keep the lowest fix that resolves it.
-				if old, ok := best[k]; ok {
-					if c, _ := pkgver.Compare(scheme, v.Fixed, old.Fixed); c >= 0 && old.Fixed != "" {
-						continue
+				if !pro {
+					for _, cve := range ids {
+						id := cve
+						if id == "" {
+							id = a.Advisory
+						}
+						coveredStd[key{p.Name, "", id}] = true // the standard archive has an opinion on this CVE
 					}
 				}
+				if !affected(scheme, installed, a) {
+					if !pro && a.Fixed == "" && a.LastAffected == "" && introducedOK(scheme, installed, a.Introduced) {
+						unfixed[a.Advisory+"|"+p.Name] = true
+					}
+					continue
+				}
+				for _, cve := range ids {
+					id := cve
+					if id == "" {
+						id = a.Advisory
+					}
+					if pro && coveredStd[key{p.Name, "", id}] {
+						continue
+					}
+					k := key{p.Name, installed, id}
+					v := PkgVuln{Package: p, SrcName: a.Package, Installed: installed, Advisory: a.Advisory, CVE: cve,
+						Fixed: a.Fixed, Summary: a.Summary, Scheme: scheme, Ecosystem: ecoLabel, ProOnly: pro}
+					// Several advisories can cover one CVE; keep the lowest fix that resolves it.
+					if old, ok := stream[k]; ok {
+						if c, _ := pkgver.Compare(scheme, v.Fixed, old.Fixed); c >= 0 && old.Fixed != "" {
+							continue
+						}
+					}
+					stream[k] = v
+				}
+			}
+		}
+		for k, v := range stream {
+			if _, ok := best[k]; !ok { // the standard stream always wins over an extended-support one
 				best[k] = v
 			}
 		}
 	}
+	advs, err := src.OSVForPackages(ctx, prefix, names)
+	if err != nil {
+		return nil, st, err
+	}
+	collect(advs, prefix, false)
+	if f.OS.ID == "ubuntu" && f.OS.VersionID != "" {
+		// Ubuntu Pro (ESM) advisories: vulnerable without Pro even when the standard archive has no fix.
+		proPrefix := "Ubuntu:Pro:" + f.OS.VersionID
+		proAdvs, err := src.OSVForPackages(ctx, proPrefix, names)
+		if err != nil {
+			return nil, st, err
+		}
+		collect(proAdvs, proPrefix, true)
+	}
 	st.Unfixed = len(unfixed)
+	for _, v := range best {
+		if v.ProOnly {
+			st.ProOnly++
+		}
+	}
 	out := make([]PkgVuln, 0, len(best))
 	for _, v := range best {
 		out = append(out, v)

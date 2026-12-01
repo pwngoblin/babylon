@@ -106,3 +106,14 @@ services:
   ssh-rocky:
     build: {context: ssh, dockerfile: Dockerfile.rocky}
     ports: ["127.0.0.1:12304:22"]
+
+  # ---- V1 holdout images: older pinned bases the audit rules and advisory matching were never tuned on ----
+  ssh-ubuntu-jammy:
+    build: {context: ssh, dockerfile: Dockerfile.ubuntu, args: {BASE: "ubuntu:jammy-20230126"}}
+    ports: ["127.0.0.1:12305:22"]
+  ssh-debian-old:
+    build: {context: ssh, dockerfile: Dockerfile.debian, args: {BASE: "debian:bookworm-20230904"}}
+    ports: ["127.0.0.1:12306:22"]
+  ssh-alpine-316:
+    build: {context: ssh, dockerfile: Dockerfile.alpine, args: {BASE: "alpine:3.16.0"}}
+    ports: ["127.0.0.1:12307:22"]
