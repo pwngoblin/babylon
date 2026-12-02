@@ -11,8 +11,9 @@ jobs:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25   # a normal run takes about 3 minutes; bound a stuck runner
-    # Windows has never been run for real; keep it visible but non-blocking until it is.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # Windows builds, vets and passes its tests on real runners (green on every run since 2026-12-01). The pipeline
+    # tests that need a fake nmap/nuclei are skipped there (see docs/known-issues.md), so a green Windows job does not
+    # yet prove the scan pipeline on Windows.
     strategy:
       fail-fast: false
       matrix:
