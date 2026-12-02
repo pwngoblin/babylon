@@ -30,7 +30,7 @@ func (f *fakeGitHub) handler() http.Handler {
 			json.NewEncoder(w).Encode(map[string]any{"private": f.private})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/acme/ops/issues":
 			if r.URL.Query().Get("labels") != "babylon" || r.URL.Query().Get("state") != "open" {
-				http.Error(w, "bad query", 400)
+				http.Error(w, "bad query", http.StatusBadRequest)
 				return
 			}
 			json.NewEncoder(w).Encode(f.issues)
@@ -40,7 +40,7 @@ func (f *fakeGitHub) handler() http.Handler {
 			json.Unmarshal(b, &is)
 			f.posts++
 			f.issues = append(f.issues, is)
-			w.WriteHeader(201)
+			w.WriteHeader(http.StatusCreated)
 			w.Write([]byte("{}"))
 		default:
 			http.NotFound(w, r)
@@ -110,7 +110,9 @@ func TestGitHubRefusesAPublicRepoUnlessAllowed(t *testing.T) {
 }
 
 func TestGitHubErrorsNeverContainTheToken(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "nope tok-secret", 401) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "nope tok-secret", http.StatusUnauthorized)
+	}))
 	defer srv.Close()
 	t.Setenv("BBL_GH_TOKEN", "tok-secret")
 	c := ghCfg(srv.URL)
