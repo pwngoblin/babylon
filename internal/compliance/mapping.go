@@ -172,7 +172,7 @@ var titles = map[string]string{
 	"NIST-800-53:AC-17": "Remote Access", "NIST-800-53:AU-2": "Event Logging", "NIST-800-53:AU-8": "Time Stamps",
 	"NIST-800-53:AU-12": "Audit Record Generation", "NIST-800-53:CM-6": "Configuration Settings", "NIST-800-53:CM-7": "Least Functionality",
 	"NIST-800-53:CM-11": "User-Installed Software", "NIST-800-53:IA-2": "Identification and Authentication (Users)",
-	"NIST-800-53:IA-5": "Authenticator Management", "NIST-800-53:SA-12": "Supply Chain Protection", "NIST-800-53:SA-22": "Unsupported System Components",
+	"NIST-800-53:IA-5": "Authenticator Management", "NIST-800-53:SR-11": "Component Authenticity", "NIST-800-53:SA-22": "Unsupported System Components",
 	"NIST-800-53:SC-5": "Denial-of-Service Protection", "NIST-800-53:SC-7": "Boundary Protection", "NIST-800-53:SC-8": "Transmission Confidentiality and Integrity",
 	"NIST-800-53:SC-13": "Cryptographic Protection", "NIST-800-53:SC-28": "Protection of Information at Rest", "NIST-800-53:SC-39": "Process Isolation",
 	"NIST-800-53:SI-2": "Flaw Remediation", "NIST-800-53:SI-3": "Malicious Code Protection", "NIST-800-53:SI-7": "Software, Firmware, and Information Integrity",
