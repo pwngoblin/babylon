@@ -217,7 +217,10 @@ func TestAllowlistIsReadOnly(t *testing.T) {
 		"csrutil": true, "spctl": true, "fdesetup": true, "defaults": true, "/usr/libexec/ApplicationFirewall/socketfilterfw": true}
 	for _, c := range AllowedCommands() {
 		if c == cmdDocker {
-			continue // the one command with a pipe; checked by TestDockerCommandIsAllowlistedAndReadOnly
+			continue // a command with a pipe; checked by TestDockerCommandIsAllowlistedAndReadOnly
+		}
+		if c == cmdLockfiles {
+			continue // find needs ';' and braces for -exec; checked field by field by TestLockfileCommandIsFixedReadOnlyAndAllowlisted
 		}
 		if strings.ContainsAny(strings.ReplaceAll(c, "2>/dev/null", ""), ">;&`$(") && !strings.Contains(c, "${") {
 			t.Errorf("command %q has shell metacharacters beyond ||, quoting and discarded stderr", c)
