@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"babylon/internal/app"
 	"babylon/internal/audit"
 	"babylon/internal/native"
 	"babylon/internal/pack"
@@ -121,6 +122,72 @@ func newChecksCmd() *cobra.Command {
 			return nil
 		},
 	})
+	var proofName string
+	proof := &cobra.Command{
+		Use:   "proof",
+		Short: "Which checks have actually fired on real software, from the stored lab scans",
+		Long: `Reads your stored scans whose name starts with --scans-named (default "lab": what 'babylon lab run' and the lab
+gate record) and sorts every Go and pack check into three groups: **detected** (reported a finding at least once: proven
+against a real target), **quiet** (ran but never found anything: shown not to false-alarm, not shown to detect) and
+**never ran** (the lab has no service it applies to). Counts come from your own database, so they change as you scan.`,
+		Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			a, err := app.Open(home)
+			if err != nil {
+				return err
+			}
+			defer a.Close()
+			proofs, scans, err := a.St.CheckProofForScans(c.Context(), proofName)
+			if err != nil {
+				return err
+			}
+			defs, err := pack.All(filepath.Join(home, "checks"))
+			if err != nil {
+				return err
+			}
+			type item struct{ id, name string }
+			var all []item
+			for _, ck := range native.Builtin() {
+				all = append(all, item{ck.ID, ck.Name})
+			}
+			for _, d := range defs {
+				all = append(all, item{d.ID, d.Name})
+			}
+			sort.Slice(all, func(i, j int) bool { return all[i].id < all[j].id })
+			var det, quiet, never []item
+			for _, it := range all {
+				switch p := proofs[it.id]; {
+				case p.Hits > 0:
+					det = append(det, it)
+				case p.Ran > 0:
+					quiet = append(quiet, it)
+				default:
+					never = append(never, it)
+				}
+			}
+			out := c.OutOrStdout()
+			fmt.Fprintf(out, "%d scans named %q* considered; %d checks\n\n", scans, proofName, len(all))
+			show := func(title string, items []item, withCounts bool) {
+				fmt.Fprintf(out, "%s: %d\n", title, len(items))
+				for _, it := range items {
+					if withCounts {
+						fmt.Fprintf(out, "  %-16s %2d/%d scans  %s\n", it.id, proofs[it.id].Hits, scans, it.name)
+					} else if r := proofs[it.id].SkipReason; r != "" {
+						fmt.Fprintf(out, "  %-16s %s  [skipped: %s]\n", it.id, it.name, r)
+					} else {
+						fmt.Fprintf(out, "  %-16s %s\n", it.id, it.name)
+					}
+				}
+				fmt.Fprintln(out)
+			}
+			show("detected on real software (reported a finding)", det, true)
+			show("ran but never found anything (quiet: not proven to detect)", quiet, false)
+			show("never ran in these scans (nothing in the lab for them)", never, false)
+			return nil
+		},
+	}
+	proof.Flags().StringVar(&proofName, "scans-named", "lab", "scan name prefix to read")
+	cmd.AddCommand(proof)
 	return cmd
 }
 
