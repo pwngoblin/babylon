@@ -17,7 +17,7 @@ scan:
   targets: [127.0.0.1]
   timing: fast-lan
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -41,6 +41,13 @@ expected:
   - {id: security-headers, port: 13000, title: "security headers", min_confidence: confirmed, needs: nuclei}
   - {id: dvwa-exposure, port: 18083, title: "dvwa|phpinfo|configuration", min_confidence: confirmed, needs: nuclei}
   # ---- misconfiguration (native checks and NSE) ----
+  # ---- mail, Tomcat and DNS services added 2026-12-02 (each verified by hand and by a real scan before it was listed) ----
+  - {id: smtp-vrfy, port: 12525, title: "answers VRFY", min_confidence: confirmed}
+  - {id: smtp-no-starttls, port: 12525, title: "does not support STARTTLS", min_confidence: confirmed}
+  - {id: pop3-no-tls, port: 12110, title: "POP3 server cannot encrypt", min_confidence: confirmed}
+  - {id: imap-no-tls, port: 12143, title: "IMAP server cannot encrypt", min_confidence: confirmed}
+  - {id: tomcat-ajp-open, port: 8009, title: "AJP connector answers", min_confidence: firm, note: "Tomcat 8.5.50 with the AJP connector on all interfaces (the Ghostcat precondition)"}
+  - {id: dns-recursion-open, port: 53, title: "recursive queries", min_confidence: tentative, needs: root, note: "the NSE dns-recursion script runs only on UDP/53, so it needs a privileged scan"}
   - {id: redis-noauth, port: 16379, title: "redis", family: Misconfiguration, min_confidence: confirmed}
   - {id: ssh-weak-algorithms, port: 12222, title: "weak algorithms", min_confidence: confirmed}
   - {id: mongo-noauth, port: 27017, title: "mongo", min_confidence: confirmed}
