@@ -38,6 +38,9 @@ would need the full control catalogue) and it is not an assessment: the mapping 
 				return enc.Encode(cv)
 			}
 			fmt.Fprintf(out, "%s\n  controls with at least one mapped check: %d\n  checks mapped to this framework: %d\n", cv.Title, len(cv.Controls), cv.ChecksMapped)
+			if cv.Catalog > 0 {
+				fmt.Fprintf(out, "  base controls in the framework: %d; with at least one check: %d (%.1f%%)\n", cv.Catalog, cv.CatalogCovered, 100*float64(cv.CatalogCovered)/float64(cv.Catalog))
+			}
 			fmt.Fprintf(out, "  controls backed by a single check: %d\n  checks that support only other frameworks: %d\n", len(cv.SingleCheck), len(cv.ChecksElsewhere))
 			if listControls {
 				fmt.Fprintln(out)

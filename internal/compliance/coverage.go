@@ -23,6 +23,12 @@ type Coverage struct {
 	// ChecksMapped is how many checks support at least one control here; ChecksElsewhere supports other frameworks only.
 	ChecksMapped    int      `json:"checks_mapped"`
 	ChecksElsewhere []string `json:"checks_other_frameworks_only,omitempty"`
+	// Catalog is the number of base controls in the framework when Babylon embeds its identifier list (NIST SP 800-53
+	// Rev. 5 only: a public catalogue), CatalogCovered how many of them have a mapped check, and NotInCatalog the mapped
+	// identifiers that are not in the catalogue (a typo or a withdrawn control; there should be none).
+	Catalog        int      `json:"catalog_controls,omitempty"`
+	CatalogCovered int      `json:"catalog_controls_with_checks,omitempty"`
+	NotInCatalog   []string `json:"mapped_but_not_in_catalog,omitempty"`
 	// SingleCheck lists controls backed by exactly one check: the thinnest evidence.
 	SingleCheck []string `json:"single_check_controls,omitempty"`
 	Caveat      string   `json:"caveat"`
@@ -57,8 +63,8 @@ func CoverageFor(framework string, registry map[string][]string) (*Coverage, err
 		}
 	}
 	cov := &Coverage{Framework: framework, Title: FrameworkTitle(framework), ChecksMapped: len(mapped),
-		Caveat: "Counts controls with at least one mapped check; it is not a percentage of the framework and not an assessment. " +
-			"The mapping is Babylon's own approximation."}
+		Caveat: "Counts controls with at least one mapped check, which is not an assessment: the mapping is Babylon's own " +
+			"approximation. A percentage is given only where the framework's full control list is embedded (NIST SP 800-53 base controls)."}
 	ids := make([]string, 0, len(byControl))
 	for id := range byControl {
 		ids = append(ids, id)
@@ -77,5 +83,19 @@ func CoverageFor(framework string, registry map[string][]string) (*Coverage, err
 	}
 	sort.Strings(elsewhere)
 	cov.ChecksElsewhere = elsewhere
+	if framework == NIST {
+		in := map[string]bool{}
+		for _, id := range nistBaseControls {
+			in[id] = true
+		}
+		cov.Catalog = len(in)
+		for _, c := range cov.Controls {
+			if in[c.ID] {
+				cov.CatalogCovered++
+			} else {
+				cov.NotInCatalog = append(cov.NotInCatalog, c.ID)
+			}
+		}
+	}
 	return cov, nil
 }

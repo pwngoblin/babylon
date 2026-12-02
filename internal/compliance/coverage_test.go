@@ -31,8 +31,8 @@ func TestCoverageCountsControlsAndSingleCheckEvidence(t *testing.T) {
 	if pos["AC-2"] > pos["AC-12"] {
 		t.Errorf("not in natural order: %v", pos)
 	}
-	if !strings.Contains(cov.Caveat, "not a percentage") {
-		t.Error("the caveat must say this is not a percentage")
+	if !strings.Contains(cov.Caveat, "not an assessment") {
+		t.Error("the caveat must say this is not an assessment")
 	}
 }
 
@@ -47,5 +47,30 @@ func TestCoverageSeparatesChecksThatSupportOnlyOtherFrameworks(t *testing.T) {
 	}
 	if _, err := CoverageFor("cis", reg); err == nil {
 		t.Error("an unknown framework must be refused")
+	}
+}
+
+// Every NIST control the built-in mapping uses must exist in NIST's catalogue: this catches typos and withdrawn controls.
+func TestEveryMappedNISTControlExistsInTheCatalogue(t *testing.T) {
+	reg, err := DefaultRegistry("") // built-in checks and the built-in packs
+	if err != nil {
+		t.Fatal(err)
+	}
+	cov, err := CoverageFor(NIST, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cov.Catalog != 300 {
+		t.Fatalf("catalogue size = %d, want the 300 active base controls of Rev. 5", cov.Catalog)
+	}
+	if len(cov.NotInCatalog) > 0 {
+		t.Errorf("mapped controls missing from the catalogue: %v", cov.NotInCatalog)
+	}
+	if cov.CatalogCovered == 0 || cov.CatalogCovered > cov.Catalog {
+		t.Errorf("covered = %d of %d", cov.CatalogCovered, cov.Catalog)
+	}
+	pci, _ := CoverageFor(PCI, Registry(nil))
+	if pci.Catalog != 0 {
+		t.Error("no percentage may be offered for a framework whose control list is not embedded")
 	}
 }
