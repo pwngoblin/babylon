@@ -32,7 +32,11 @@ func Assess(product, banner string, hostOS string) (confidence, caveat string) {
 	if m := distroMarker.FindString(hostOS); m != "" && distroPackaged[strings.ToLower(product)] {
 		return "tentative", CaveatBackport
 	}
-	if isLinuxOS(hostOS) && distroPackaged[strings.ToLower(product)] {
+	// An unprivileged scan has no OS fingerprint at all. That is not evidence of a non-Linux host: on a Linux host
+	// (most of what runs these products) the build is probably a distribution's. Only an OS that is known and is
+	// not Linux keeps a version match "firm". Measured on the lab: of 40 OpenSSH CVEs an unprivileged scan reported
+	// "firm" on a Rocky 8 container, the distribution's own data confirmed 5; on Alpine 3.17, 38 reported and 0 confirmed.
+	if distroPackaged[strings.ToLower(product)] && (isLinuxOS(hostOS) || strings.TrimSpace(hostOS) == "") {
 		return "tentative", CaveatBackport
 	}
 	return "firm", ""

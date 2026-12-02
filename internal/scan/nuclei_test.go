@@ -348,3 +348,15 @@ func TestOnceNucleiIsStuckLaterJobsFailImmediately(t *testing.T) {
 		t.Fatalf("later jobs must fail at once, got %v after %s", err, time.Since(start))
 	}
 }
+
+func TestNameListNamesWhatWasRunning(t *testing.T) {
+	if got := nameList([]string{"/t/a.yaml", "/t/b.yaml", "/t/c.yaml"}, 2, filepath.Base); got != ": a.yaml, b.yaml, ..." {
+		t.Errorf("got %q", got)
+	}
+	if got := nameList([]string{"10.0.0.5:80"}, 4, nil); got != ": 10.0.0.5:80" {
+		t.Errorf("got %q", got)
+	}
+	if got := nameList(nil, 4, nil); got != "" {
+		t.Errorf("empty list = %q", got)
+	}
+}

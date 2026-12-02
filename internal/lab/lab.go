@@ -245,13 +245,17 @@ func Evaluate(m *Manifest, rows []store.FindingRow, opt Options) *Report {
 			if !e.Match.matches(f) {
 				continue
 			}
-			used[f.ID] = true
+			used[f.ID] = true // every finding an expectation matches is reviewed, not only the first
 			if model.ConfidenceRank(f.Confidence) >= model.ConfidenceRank(e.MinConfidence) {
-				hit = true
-				o.Matched = fmt.Sprintf("%s [%s]", f.Title, f.Confidence)
-				break
+				if !hit {
+					hit = true
+					o.Matched = fmt.Sprintf("%s [%s]", f.Title, f.Confidence)
+				}
+				continue
 			}
-			weakest = &rows[i]
+			if !hit {
+				weakest = &rows[i]
+			}
 		}
 		switch {
 		case hit:

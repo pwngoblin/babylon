@@ -11,15 +11,16 @@ jobs:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25   # a normal run takes about 3 minutes; bound a stuck runner
-    # Windows has never been run for real; keep it visible but non-blocking until it is.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # Windows builds, vets and passes its tests on real runners (green on every run since 2026-12-01). The pipeline
+    # tests that need a fake nmap/nuclei are skipped there (see docs/known-issues.md), so a green Windows job does not
+    # yet prove the scan pipeline on Windows.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
       - run: go build ./...
       - run: go vet ./...
@@ -29,8 +30,8 @@ jobs:
     name: govulncheck and staticcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
@@ -42,18 +43,20 @@ jobs:
     name: lab manifest is valid
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
       - run: go test -short -run 'TestRepoManifestIsValid' ./internal/lab
+      # the README progress bar is generated from docs/roadmap/PROGRESS.md; a PR that changes one must regenerate the other
+      - run: python3 -I scripts/progress.py --check
 
   fuzz-smoke:
     name: fuzz parsers (15 s each)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: {go-version-file: go.mod}
       # Parsers for banners, Nmap XML, network replies, host output and downloaded feeds must not panic.
       # A failing input is printed in the log; commit it under testdata/fuzz/ as a regression test.

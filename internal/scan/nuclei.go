@@ -372,7 +372,8 @@ func (n *nucleiRuntime) runBisect(ctx context.Context, job store.Job, root strin
 	st.wasted += time.Since(began)
 	if st.consecutive >= maxConsecutiveStalls || st.wasted >= n.stallBudget() {
 		n.stuck.Store(true)
-		return orchestrator.Permanent(fmt.Errorf("nuclei stalled %d times (%s lost; last batch: %d templates); the tool looks stuck on this machine, remaining templates were not run", st.consecutive, st.wasted.Round(time.Second), len(batch)))
+		return orchestrator.Permanent(fmt.Errorf("nuclei stalled %d times (%s lost; last batch: %d templates%s, %d targets%s); the tool looks stuck on this machine, remaining templates were not run",
+			st.consecutive, st.wasted.Round(time.Second), len(batch), nameList(batch, 4, filepath.Base), len(job.Targets), nameList(job.Targets, 4, nil)))
 	}
 	if len(batch) == 1 {
 		st.skipped = append(st.skipped, batch[0])
@@ -383,6 +384,26 @@ func (n *nucleiRuntime) runBisect(ctx context.Context, job store.Job, root strin
 		return err
 	}
 	return n.runBisect(ctx, job, root, batch[h:], detect, st)
+}
+
+// nameList renders up to max items as ": a, b, c, ..." so a failure names what was running (the stall is
+// deterministic on some targets, and a bare count does not say which). Empty for an empty list.
+func nameList(items []string, max int, conv func(string) string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	var out []string
+	for i, it := range items {
+		if i == max {
+			out = append(out, "...")
+			break
+		}
+		if conv != nil {
+			it = conv(it)
+		}
+		out = append(out, it)
+	}
+	return ": " + strings.Join(out, ", ")
 }
 
 func (n *nucleiRuntime) stallBudget() time.Duration {

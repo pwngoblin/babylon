@@ -92,7 +92,8 @@ func seed(t *testing.T) *store.Store {
 
 func TestMatchByCPEAndRange(t *testing.T) {
 	st := seed(t)
-	hits, stats, err := Match(context.Background(), st, Service{Port: 80, Product: "Apache httpd", Version: "2.4.49", CPEs: []string{"cpe:/a:apache:http_server:2.4.49"}})
+	// the OS is stated (not Linux): an unknown OS would make a distro-packaged product tentative
+	hits, stats, err := Match(context.Background(), st, Service{Port: 80, Product: "Apache httpd", Version: "2.4.49", OS: "Microsoft Windows Server 2019", CPEs: []string{"cpe:/a:apache:http_server:2.4.49"}})
 	if err != nil || !stats.Checked {
 		t.Fatal(err, stats)
 	}
@@ -162,7 +163,8 @@ func TestBackportConfidence(t *testing.T) {
 		want       string
 		wantCaveat bool
 	}{
-		{"plain upstream", func(*Service) {}, "firm", false},
+		{"plain upstream, known non-Linux OS", func(s *Service) { s.OS = "Microsoft Windows Server 2019" }, "firm", false},
+		{"no OS fingerprint (unprivileged scan)", func(*Service) {}, "tentative", true},
 		{"ubuntu in version", func(s *Service) { s.Version = "2.4.49 (Ubuntu)" }, "tentative", true},
 		{"debian in extrainfo", func(s *Service) { s.Extra = "Debian" }, "tentative", true},
 		{"el8 build", func(s *Service) { s.Version = "2.4.49-1.el8" }, "tentative", true},
@@ -197,6 +199,23 @@ func TestVsftpdIsNotBackportProne(t *testing.T) {
 	}
 	if c, _ := Assess("tomcat", "Apache Tomcat 9.0.1", "Linux 5.4"); c != "firm" {
 		t.Errorf("tomcat on Linux = %s, want firm", c)
+	}
+}
+
+func TestUnknownOSIsNotEvidenceOfAnUnpatchedBuild(t *testing.T) {
+	// An unprivileged scan has no OS guess. OpenSSH, nginx and friends are almost always a distribution's build
+	// there, so an in-range version is only tentative; software distributions do not package this way stays firm.
+	for _, os := range []string{"", "  "} {
+		if c, cav := Assess("openssh", "OpenSSH 8.0", os); c != "tentative" || cav == "" {
+			t.Errorf("openssh with OS %q = %s %q, want tentative with the backport caveat", os, c, cav)
+		}
+		if c, _ := Assess("redis", "Redis 5.0.14", os); c != "firm" {
+			t.Errorf("redis with OS %q = %s, want firm", os, c)
+		}
+	}
+	// a known non-Linux OS means the build is not a Linux distribution's
+	if c, _ := Assess("openssh", "OpenSSH 8.0", "Microsoft Windows 10"); c != "firm" {
+		t.Errorf("openssh on Windows = %s, want firm", c)
 	}
 }
 
@@ -285,7 +304,7 @@ func TestVendorCNARangeAddsATentativeHitWhereNVDDisagrees(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	svc := Service{Port: 80, Product: "Apache httpd", Version: "2.4.49", CPEs: []string{"cpe:/a:apache:http_server:2.4.49"}}
+	svc := Service{Port: 80, Product: "Apache httpd", Version: "2.4.49", OS: "Microsoft Windows Server 2019", CPEs: []string{"cpe:/a:apache:http_server:2.4.49"}}
 	hits, _, err := Match(ctx, st, svc)
 	if err != nil {
 		t.Fatal(err)
