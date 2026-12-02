@@ -69,7 +69,7 @@ Add your own checks as YAML in `~/.babylon/checks/` (`babylon checks validate`, 
 
 Keep track over time: `babylon trend` shows new and resolved findings per scan. `babylon triage add 42 --status accepted-risk --reason "patch window" --expires 90d` hides a finding until it expires. `babylon assets set 10.0.0.5 --criticality high` ranks that host's findings higher; `--fragile` stops active probes against it.
 
-Get told only about change: put a webhook in `~/.babylon/notify.yaml` (see `babylon notify test`) and scheduled scans post just the new findings.
+Get told only about change: put a webhook and/or an `email:` section (SMTP with STARTTLS or implicit TLS, password from an environment variable) in `~/.babylon/notify.yaml` (see `babylon notify test`) and scheduled scans send just the new findings.
 
 Compliance view: `scans export 3 --compliance pci-dss-4` adds a per-control section (also `nist-800-53`, `iso-27001`). The mapping is Babylon's own, an evidence aid and not an assessment.
 
