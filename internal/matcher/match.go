@@ -2,6 +2,7 @@ package matcher
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -201,6 +202,11 @@ func inRange(ver string, m store.CPEMatch) (bounded, in bool) {
 	if m.StartIncl == "" && m.StartExcl == "" && m.EndIncl == "" && m.EndExcl == "" {
 		return false, false
 	}
+	// Some NVD entries bound a product by a git snapshot date ("< 2025-01-13", ffmpeg does this). A release number is
+	// not comparable with a date: 9.0.2 is not "before" 2025-01-13, and comparing them numerically says it is.
+	if !dateLike(ver) && (dateLike(m.StartIncl) || dateLike(m.StartExcl) || dateLike(m.EndIncl) || dateLike(m.EndExcl)) {
+		return true, false
+	}
 	if m.StartIncl != "" && Compare(ver, m.StartIncl) < 0 {
 		return true, false
 	}
@@ -215,6 +221,11 @@ func inRange(ver string, m store.CPEMatch) (bounded, in bool) {
 	}
 	return true, true
 }
+
+var dateRe = regexp.MustCompile(`^(19|20)\d{2}-?(0[1-9]|1[0-2])-?(0[1-9]|[12]\d|3[01])$`)
+
+// dateLike reports a YYYY-MM-DD or YYYYMMDD version.
+func dateLike(v string) bool { return dateRe.MatchString(strings.TrimSpace(v)) }
 
 func describeRange(m store.CPEMatch) string {
 	if m.Exact != "" {

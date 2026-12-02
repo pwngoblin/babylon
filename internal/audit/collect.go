@@ -3,7 +3,10 @@ package audit
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
+
+	"babylon/internal/pkgver"
 )
 
 // The complete set of commands Babylon runs on audited hosts. All are
@@ -129,15 +132,34 @@ func field(s, key string) string {
 	return ""
 }
 
+// parseBrew reads `brew list --versions`: "name v1 v2 ..." where several versions mean old kegs were kept. The highest
+// version is the one in use, so that is the one checked (the last column is not reliably the newest).
 func parseBrew(s string) []Package {
 	var out []Package
 	for _, l := range strings.Split(s, "\n") {
 		f := strings.Fields(l)
-		if len(f) >= 2 {
-			out = append(out, Package{Name: f[0], Version: f[len(f)-1], SrcName: f[0], SrcVersion: f[len(f)-1]})
+		if len(f) < 2 {
+			continue
 		}
+		best := f[1]
+		for _, v := range f[2:] {
+			if pkgver.Semver(stripBrewRevision(v), stripBrewRevision(best)) > 0 {
+				best = v
+			}
+		}
+		out = append(out, Package{Name: f[0], Version: best, SrcName: f[0], SrcVersion: best})
 	}
 	return out
+}
+
+// stripBrewRevision drops Homebrew's "_1" rebuild suffix, which is not part of the upstream version.
+func stripBrewRevision(v string) string {
+	if i := strings.LastIndexByte(v, '_'); i > 0 {
+		if _, err := strconv.Atoi(v[i+1:]); err == nil {
+			return v[:i]
+		}
+	}
+	return v
 }
 
 // detectFirewall tries each tool; Known is true only when at least one gave an

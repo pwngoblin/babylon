@@ -342,3 +342,20 @@ func TestVendorCNARangeAddsATentativeHitWhereNVDDisagrees(t *testing.T) {
 		t.Fatalf("an NVD update removed the vendor range: %d", n)
 	}
 }
+
+// NVD bounds some products (ffmpeg) by a git snapshot date; a release number is not "before" a date.
+func TestDateBoundsDoNotMatchReleaseNumbers(t *testing.T) {
+	m := store.CPEMatch{EndExcl: "2025-01-13"}
+	if _, in := inRange("9.0.2", m); in {
+		t.Error("9.0.2 must not be inside '< 2025-01-13'")
+	}
+	if _, in := inRange("2024-12-01", m); !in {
+		t.Error("a date version before the bound is inside it")
+	}
+	if _, in := inRange("20241201", store.CPEMatch{EndExcl: "20250113"}); !in {
+		t.Error("8-digit dates compare with each other")
+	}
+	if _, in := inRange("1.2.3", store.CPEMatch{EndExcl: "1.2.4"}); !in {
+		t.Error("an ordinary range is unaffected")
+	}
+}

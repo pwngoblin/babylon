@@ -158,7 +158,10 @@ func auditHost(ctx, bg context.Context, st *store.Store, cfg *AuditConfig, scanI
 		return err
 	}
 	if facts.Mac != nil {
-		mstats.Unsupported = "macOS: updates are matched against Apple's security releases; Homebrew packages are inventoried but not matched against an advisory feed"
+		if err := brewAudit(bg, st, scanID, assetID, addr, facts.Packages); err != nil {
+			return err
+		}
+		mstats.Unsupported = "macOS: system updates are matched against Apple's security releases (macos-patch-audit); Homebrew packages are checked separately (homebrew-audit)"
 	}
 	if mstats.Unsupported != "" {
 		if err := st.RecordCheckRun(bg, scanID, assetID, checkPkgAudit, "skipped", mstats.Unsupported); err != nil {
