@@ -17,6 +17,7 @@ targets="
 ./internal/pack FuzzParsePack
 ./internal/matcher FuzzVersions
 ./internal/netaudit FuzzParseConfig
+./internal/nessusimport FuzzParseNessus
 ./internal/policy FuzzParseTargets
 "
 echo "$targets" | while read -r pkg name; do

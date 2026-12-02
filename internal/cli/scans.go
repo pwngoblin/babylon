@@ -157,6 +157,7 @@ func newScansCmd() *cobra.Command {
 	exp.Flags().StringVar(&encEnv, "encrypt-env", "", "encrypt the report with the passphrase (at least 12 characters) in this environment variable; needs -o (decrypt with `scans decrypt`)")
 	exp.Flags().StringVar(&comp, "compliance", "", "add a per-control section: nist-800-53, pci-dss-4 or iso-27001")
 	cmd.AddCommand(exp)
+	cmd.AddCommand(newScansImportCmd())
 
 	var exFinding int64
 	var exHost, exAcc string
