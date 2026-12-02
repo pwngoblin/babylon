@@ -31,10 +31,11 @@ type Config struct {
 		URL    string `yaml:"url"`
 		Format string `yaml:"format"` // slack (default, also Teams/Mattermost: {"text":...}) or json
 	} `yaml:"webhook"`
-	Email       *Email `yaml:"email"`        // optional; TLS required (see email.go)
-	MinSeverity string `yaml:"min_severity"` // default high
-	AlwaysKEV   *bool  `yaml:"always_kev"`   // default true: a known-exploited finding always notifies
-	MaxListed   int    `yaml:"max_listed"`   // default 10
+	Email       *Email        `yaml:"email"`         // optional; TLS required (see email.go)
+	GitHub      *GitHubIssues `yaml:"github_issues"` // optional: one issue per new finding (private repos by default)
+	MinSeverity string        `yaml:"min_severity"`  // default high
+	AlwaysKEV   *bool         `yaml:"always_kev"`    // default true: a known-exploited finding always notifies
+	MaxListed   int           `yaml:"max_listed"`    // default 10
 }
 
 // Load reads the config from home. A missing file means notifications are off
@@ -65,8 +66,8 @@ func Load(home string) (*Config, error) {
 }
 
 func (c *Config) validate() error {
-	if c.Webhook.URL == "" && !c.Email.enabled() {
-		return fmt.Errorf("configure at least one of webhook.url or email")
+	if c.Webhook.URL == "" && !c.Email.enabled() && !c.GitHub.enabled() {
+		return fmt.Errorf("configure at least one of webhook.url, email or github_issues")
 	}
 	if c.Webhook.URL != "" {
 		u, err := url.Parse(c.Webhook.URL)
@@ -76,6 +77,11 @@ func (c *Config) validate() error {
 	}
 	if c.Email.enabled() {
 		if err := c.Email.validate(); err != nil {
+			return err
+		}
+	}
+	if c.GitHub.enabled() {
+		if err := c.GitHub.validate(); err != nil {
 			return err
 		}
 	}
@@ -209,6 +215,11 @@ func (c *Config) Send(ctx context.Context, m *Message) error {
 	}
 	if c.Email.enabled() {
 		if err := c.Email.send(ctx, m); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.GitHub.enabled() {
+		if _, err := c.GitHub.send(ctx, m); err != nil {
 			errs = append(errs, err)
 		}
 	}
