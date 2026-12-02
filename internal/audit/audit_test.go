@@ -485,3 +485,16 @@ func TestUbuntuProOnlyFixesAreReportedAndLabelled(t *testing.T) {
 		t.Error("Debian matched a Pro stream")
 	}
 }
+
+func TestParseBrewChecksTheHighestInstalledVersion(t *testing.T) {
+	got := parseBrew("sqlite 3.54.1 3.53.4\nffmpeg 9.0.2_1\nopenssl@3 3.4.0 3.10.1\nbroken\n")
+	want := map[string]string{"sqlite": "3.54.1", "ffmpeg": "9.0.2_1", "openssl@3": "3.10.1"}
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	for _, p := range got {
+		if want[p.Name] != p.Version {
+			t.Errorf("%s: %s, want %s (the highest kept version, not the last column)", p.Name, p.Version, want[p.Name])
+		}
+	}
+}
