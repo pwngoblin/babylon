@@ -142,7 +142,11 @@ func parseBrew(s string) []Package {
 			continue
 		}
 		best := f[1]
-		for _, v := range f[2:] {
+		rest := f[2:]
+		if len(rest) > 8 { // a real line lists a handful of kept versions; an absurd one must not cost a comparison per token
+			rest = rest[:8]
+		}
+		for _, v := range rest {
 			if pkgver.Semver(stripBrewRevision(v), stripBrewRevision(best)) > 0 {
 				best = v
 			}
