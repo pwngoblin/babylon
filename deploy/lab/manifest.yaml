@@ -31,10 +31,10 @@ expected:
   - {id: openssh-84-cves, port: 12222, product: "openssh", min_confidence: tentative}
   - {id: redis-50-cves, port: 16379, product: "redis", min_confidence: tentative}
   # Reviewed 2026-12-01 (issue #67): each CVE below was read against its NVD/CNA range and description; the container versions
-  # are inside every range. MongoDB CVE-2026-9753 has an open lower bound (everything below 7.0.35), so it may over-match 4.4.
+  # are inside every range. MongoDB CVE-2026-9753 had an NVD range with no lower bound; the matcher now takes the CNA's lower bound (7.0.0), so it no longer matches 4.4.
   - {id: consul-cves, port: 8500, title: "consul", min_confidence: tentative, note: "consul 1.15.10 is inside the affected ranges of all four reported CVEs"}
   - {id: vsftpd-version-cves, port: 12121, title: "vsftpd 3\\.0\\.2", min_confidence: tentative, note: "vsftpd 3.0.2 is inside CVE-2021-3618 (<= 3.0.4) and CVE-2026-119568 (through 3.0.5)"}
-  - {id: mongodb-44-cves, port: 27017, title: "mongodb 4\\.4", min_confidence: tentative, note: "4.4.30 is inside the ranges of CVE-2026-118383 and CVE-2026-11933; CVE-2026-9753 is open-ended and unverified"}
+  - {id: mongodb-44-cves, port: 27017, title: "mongodb 4\\.4", min_confidence: tentative, note: "4.4.30 is inside the ranges of CVE-2026-118383 and CVE-2026-11933; CVE-2026-9753 is correctly NOT reported: NVD gave it no lower bound, the CNA range is 7.0.0 to 7.0.35"}
   - {id: vsftpd-cve, port: 12121, cve: CVE-2021-30047, min_confidence: tentative, needs: nuclei, note: "the only source is a Nuclei template that reads the banner version (vsftpd < 3.0.3 - DoS), and NVD lists the CVE for 3.0.3 only, so version-based is the honest ceiling. Was firm before the first full Nuclei run measured it (2026-12-01); the finding itself was always present"}
   # ---- web applications (detection, not DAST) ----
   - {id: juice-shop-detected, port: 13000, title: "juice", min_confidence: confirmed, needs: nuclei}
@@ -71,4 +71,5 @@ forbidden:
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}
   - {id: apache-cves-on-nginx, port: 18082, product: "apache", reason: "CVE matching must not cross products"}
   - {id: nginx-cves-on-apache, port: 18081, product: "nginx", reason: "CVE matching must not cross products"}
+  - {id: mongodb-9753-open-range, port: 27017, cve: CVE-2026-9753, reason: "NVD gave this CVE a range with no lower bound (< 7.0.35); the CNA range is 7.0.0 to 7.0.35, so MongoDB 4.4.30 is not affected"}
   - {id: openldap-readable, port: 389, title: "directory readable without authentication", reason: "osixia/openldap denies anonymous reads by default"}

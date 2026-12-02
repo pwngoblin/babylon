@@ -109,6 +109,7 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 			if err != nil {
 				return nil, st, err
 			}
+			rows = tightenOpenStarts(rows)
 			rowsFor[c] = rows
 			total += len(rows)
 		}
@@ -123,6 +124,7 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 				if err != nil {
 					return nil, st, err
 				}
+				rows = tightenOpenStarts(rows)
 				rowsFor[c] = rows
 				cands = append(cands, c)
 				st.AliasUsed = vs[0] + ":" + t.product
@@ -190,6 +192,38 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 	}
 	sort.Slice(hits, func(i, j int) bool { return hits[i].CVE < hits[j].CVE })
 	return hits, st, nil
+}
+
+// tightenOpenStarts repairs an NVD range that has an upper bound but no lower bound ("< 7.0.35"), which matches every
+// older version of the product. When the CVE record's own CNA ranges for the same product contain a range with the same
+// upper bound and a lower bound ("7.0.0 to < 7.0.35"), the CNA's lower bound is used. Measured: MongoDB 4.4.30 matched
+// CVE-2026-9753 only because of the missing lower bound (the CNA range starts at 7.0.0). Rows without such a CNA range
+// are left as they are.
+func tightenOpenStarts(rows []store.MatchRow) []store.MatchRow {
+	type key struct{ cve, endIncl, endExcl string }
+	cna := map[key]store.CPEMatch{}
+	for _, r := range rows {
+		m := r.Match
+		if r.Source == "nvd" || (m.StartIncl == "" && m.StartExcl == "") || (m.EndIncl == "" && m.EndExcl == "") {
+			continue
+		}
+		cna[key{r.CVE, m.EndIncl, m.EndExcl}] = m
+	}
+	if len(cna) == 0 {
+		return rows
+	}
+	out := make([]store.MatchRow, len(rows))
+	copy(out, rows)
+	for i, r := range out {
+		m := r.Match
+		if r.Source != "nvd" || m.Exact != "" || m.StartIncl != "" || m.StartExcl != "" || (m.EndIncl == "" && m.EndExcl == "") {
+			continue
+		}
+		if c, ok := cna[key{r.CVE, m.EndIncl, m.EndExcl}]; ok {
+			out[i].Match.StartIncl, out[i].Match.StartExcl = c.StartIncl, c.StartExcl
+		}
+	}
+	return out
 }
 
 // inRange reports whether the version is inside the match. bounded=false means

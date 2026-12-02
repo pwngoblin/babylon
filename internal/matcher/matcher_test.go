@@ -359,3 +359,26 @@ func TestDateBoundsDoNotMatchReleaseNumbers(t *testing.T) {
 		t.Error("an ordinary range is unaffected")
 	}
 }
+
+// NVD wrote "< 7.0.35" with no lower bound; the CNA's own range is 7.0.0 to < 7.0.35. MongoDB 4.4.30 is not affected.
+func TestOpenStartNVDRangeTakesTheCNAsLowerBound(t *testing.T) {
+	rows := []store.MatchRow{
+		{CVE: "CVE-2026-9753", Source: "nvd", Match: store.CPEMatch{Vendor: "mongodb", Product: "mongodb", EndExcl: "7.0.35"}},
+		{CVE: "CVE-2026-9753", Source: "nvd", Match: store.CPEMatch{Vendor: "mongodb", Product: "mongodb", StartIncl: "8.0.0", EndExcl: "8.0.24"}},
+		{CVE: "CVE-2026-9753", Source: "cna", Match: store.CPEMatch{Vendor: "mongodb", Product: "mongodb", StartIncl: "7.0.0", EndExcl: "7.0.35"}},
+		{CVE: "CVE-2026-1", Source: "nvd", Match: store.CPEMatch{Vendor: "x", Product: "y", EndExcl: "2.0"}}, // no CNA range: left alone
+	}
+	got := tightenOpenStarts(rows)
+	if _, in := inRange("4.4.30", got[0].Match); in {
+		t.Error("4.4.30 must not be inside the tightened 7.0.0 to 7.0.35 range")
+	}
+	if _, in := inRange("7.0.20", got[0].Match); !in {
+		t.Error("7.0.20 is inside the range")
+	}
+	if got[3].Match.StartIncl != "" {
+		t.Error("a row with no CNA counterpart must not be changed")
+	}
+	if rows[0].Match.StartIncl != "" {
+		t.Error("the input rows must not be modified")
+	}
+}
