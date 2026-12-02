@@ -57,7 +57,7 @@ func apache(version, extra string) model.Port {
 func TestCPEMatchStageProducesEnrichedGroupedFindings(t *testing.T) {
 	st, id := cpeStore(t)
 	ctx := context.Background()
-	ingest(t, st, id, "10.0.0.5", "", apache("2.4.49", "(Unix)"))
+	ingest(t, st, id, "10.0.0.5", "Microsoft Windows Server 2019", apache("2.4.49", "(Unix)"))
 	all, _ := st.OpenServices(ctx, id)
 	if err := matchHost(ctx, st, id, "10.0.0.5", all); err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestCPEMatchPlansNothingWithoutFeed(t *testing.T) {
 	st := store.New(db)
 	defer st.Close()
 	id, _ := st.CreateScan(context.Background(), "t", "basic", []string{"10.0.0.5"}, map[string]any{})
-	ingest(t, st, id, "10.0.0.5", "", apache("2.4.49", ""))
+	ingest(t, st, id, "10.0.0.5", "Microsoft Windows Server 2019", apache("2.4.49", ""))
 	jobs, err := cpeMatchStage(st).Plan(context.Background(), store.Scan{ID: id})
 	if err != nil || len(jobs) != 0 {
 		t.Fatalf("no CVE data: nothing to plan. %v %v", jobs, err)

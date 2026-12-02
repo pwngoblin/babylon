@@ -101,3 +101,21 @@ func TestRepoManifestIsValid(t *testing.T) {
 		t.Fatalf("manifest looks incomplete: %d expected, %d forbidden, %+v", len(m.Expected), len(m.Forbidden), m.Thresholds)
 	}
 }
+
+func TestAnExpectationReviewsEveryFindingItMatches(t *testing.T) {
+	// One expectation for "the OpenSSH CVEs on port 12222" covers all of them, not only the first. Before this, the
+	// loop stopped at the first hit and left the other 10 findings reported as unreviewed.
+	m, err := Parse([]byte("version: 2\nthresholds: {min_recall: 1.0, max_forbidden: 0}\nexpected:\n  - {id: ssh-cves, port: 12222, title: \"openssh\", min_confidence: tentative}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rs []store.FindingRow
+	for i := 1; i <= 11; i++ {
+		rs = append(rs, store.FindingRow{ID: int64(i), Address: "127.0.0.1", Port: 12222, Title: "CVE: OpenSSH 8.4", Confidence: "firm", Severity: "high"})
+	}
+	rs = append(rs, store.FindingRow{ID: 99, Address: "127.0.0.1", Port: 6379, Title: "CVE: Redis", Confidence: "firm", Severity: "high"})
+	r := Evaluate(m, rs, Options{})
+	if r.Hits != 1 || r.Unreviewed != 1 || !strings.Contains(r.UnreviewedList[0], "6379") {
+		t.Fatalf("hits=%d unreviewed=%d %v", r.Hits, r.Unreviewed, r.UnreviewedList)
+	}
+}

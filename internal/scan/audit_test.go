@@ -158,7 +158,7 @@ func TestAuditSupersedesPatchedBannerGuess(t *testing.T) {
 func TestAuditFailureIsRecordedWithoutSecrets(t *testing.T) {
 	st, id := cpeStore(t)
 	ctx := context.Background()
-	ingest(t, st, id, "10.0.0.5", "", apache("2.4.49", ""))
+	ingest(t, st, id, "10.0.0.5", "Microsoft Windows Server 2019", apache("2.4.49", ""))
 	cfg := &AuditConfig{Creds: audit.Creds{User: "u", Password: "hunter2hunter2"},
 		Connect: func(context.Context, string) (audit.Runner, func(), error) {
 			return nil, nil, errors.New("ssh handshake: auth failed for password hunter2hunter2")
@@ -183,7 +183,7 @@ func TestAuditSupersedesFirmGuessOnlyWhenPackageMatches(t *testing.T) {
 	ctx := context.Background()
 	_ = st.ReplaceOSVEcosystem(ctx, "Ubuntu", nil, store.FeedInfo{Name: "osv:Ubuntu"})
 	// No distro marker anywhere, so the guess is firm, not tentative.
-	ingest(t, st, id, "10.0.0.5", "", apache("2.4.49", ""))
+	ingest(t, st, id, "10.0.0.5", "Microsoft Windows Server 2019", apache("2.4.49", ""))
 	all, _ := st.OpenServices(ctx, id)
 	_ = matchHost(ctx, st, id, "10.0.0.5", all)
 	count := func() int {
