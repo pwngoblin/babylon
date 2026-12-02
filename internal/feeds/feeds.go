@@ -19,6 +19,7 @@ import (
 	"babylon/internal/engines/nuclei"
 	"babylon/internal/intel"
 	"babylon/internal/runner"
+	"babylon/internal/secrets"
 	"babylon/internal/store"
 )
 
@@ -166,11 +167,11 @@ func Run(ctx context.Context, out io.Writer, o Options, st *store.Store) (runErr
 			return err
 		})
 		run("nvd", func() error {
-			key := os.Getenv("NVD_API_KEY")
+			key, src := secrets.Get(o.Home, secrets.NVDAPIKey)
 			if key == "" {
-				fmt.Fprintln(out, "NVD (no API key: rate-limited; set NVD_API_KEY for a ~10x faster first sync) ...")
+				fmt.Fprintln(out, "NVD (no API key: rate-limited; run `babylon config set-nvd-key` or set NVD_API_KEY for a ~10x faster first sync) ...")
 			} else {
-				fmt.Fprintln(out, "NVD ...")
+				fmt.Fprintf(out, "NVD (API key from the %s) ...\n", src)
 			}
 			start := time.Now()
 			n, err := intel.SyncNVD(ctx, fetch, st, intel.NVDConfig{APIKey: key, MaxPages: o.NVDPages,

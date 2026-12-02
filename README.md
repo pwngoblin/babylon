@@ -21,6 +21,7 @@ go build -o babylon ./cmd/babylon
 ./babylon doctor          # checks your tools
 ./babylon update-feeds    # downloads vulnerability data (first run is slow, ~30 min; a free NVD_API_KEY makes it much faster)
 ./babylon update-feeds --status   # what is indexed and how old it is
+./babylon config set-nvd-key     # optional: save your free NVD API key locally (hidden prompt) for a much faster NVD sync
 ```
 
 ## Use
@@ -107,7 +108,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 - Safe by default: no exploits, no denial-of-service. Intrusive checks need explicit flags.
 - Public IP addresses are refused unless you add `--i-have-authorization`. Only scan what you own or may test.
 - Want a hard limit? Put allowed IPs/CIDRs (one per line) in `~/.babylon/scope.txt`. Babylon then refuses to scan anything outside that list.
-- Everything is stored in `~/.babylon/babylon.db`. Passwords are never saved.
+- Everything is stored in `~/.babylon/babylon.db`. Passwords for scanned hosts are never saved (they come from environment variables). The one thing you can save is your NVD API key (`babylon config set-nvd-key`): it goes in `~/.babylon/secrets.json` (mode 0600), outside any git repository, and is not part of `babylon backup`.
 - It does not use Nessus or OpenVAS/Greenbone vulnerability content (licensing), so it will not match them on every check.
 - Beta. What is verified on real systems and what is not:
 

@@ -2,11 +2,14 @@ package backup
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"babylon/internal/store"
@@ -124,5 +127,34 @@ func TestRestoreRefusesAnOversizedEntry(t *testing.T) {
 	f.Close()
 	if _, err := Restore(arc, filepath.Join(t.TempDir(), "h")); err == nil {
 		t.Fatal("an entry over the limit was restored")
+	}
+}
+
+// The secrets file (the NVD API key) must never travel in a backup: the archive is meant to be moved and shared.
+func TestBackupLeavesOutTheSecretsFile(t *testing.T) {
+	home := seed(t)
+	if err := os.WriteFile(filepath.Join(home, "secrets.json"), []byte(`{"nvd_api_key":"do-not-archive-me"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "b.tgz")
+	if _, err := Create(context.Background(), home, dest, true); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := os.Open(dest)
+	defer f.Close()
+	gz, _ := gzip.NewReader(f)
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		if strings.Contains(h.Name, "secrets") {
+			t.Fatalf("%s is in the backup", h.Name)
+		}
+		b, _ := io.ReadAll(tr)
+		if bytes.Contains(b, []byte("do-not-archive-me")) {
+			t.Fatalf("the key is inside %s", h.Name)
+		}
 	}
 }

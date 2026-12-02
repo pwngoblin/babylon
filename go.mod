@@ -9,6 +9,7 @@ require (
 	github.com/masterzen/winrm v0.0.0-20261114181639-d693523ae428
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/crypto v0.58.0
+	golang.org/x/term v0.47.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.63.0
 )
