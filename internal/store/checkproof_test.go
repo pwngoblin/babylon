@@ -42,6 +42,11 @@ func TestCheckProofDistinguishesDetectedFromQuiet(t *testing.T) {
 	if p := proofs["hit-check"]; p.Ran != 2 || p.Hits != 1 {
 		t.Errorf("hit-check = %+v", p)
 	}
+	exec(`INSERT INTO check_run(scan_id,asset_id,check_id,state,reason) VALUES(1,1,'skipped-check','skipped','no result'),(2,1,'skipped-check','skipped','no result'),(2,1,'skipped-check2','skipped','other')`)
+	proofs, _, _ = st.CheckProofForScans(ctx, "lab")
+	if proofs["skipped-check"].SkipReason != "no result" || proofs["skipped-check"].Ran != 0 {
+		t.Errorf("skip reason: %+v", proofs["skipped-check"])
+	}
 	if _, ok := proofs["other-only"]; ok {
 		t.Error("a scan with another name must not count")
 	}

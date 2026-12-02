@@ -6,6 +6,9 @@ import "context"
 type CheckProof struct {
 	Ran  int // scans in which the check ran
 	Hits int // scans in which it reported a finding
+	// SkipReason is the most common reason the check was skipped (empty if it never was): it tells "nothing in the lab
+	// for this check" apart from "the service is there but the input the check needs never arrived".
+	SkipReason string
 }
 
 // CheckProofForScans aggregates check_run and finding_occurrence over the completed (or partial) scans whose name starts
@@ -33,6 +36,27 @@ func (s *Store) CheckProofForScans(ctx context.Context, namePrefix string) (map[
 		out[id] = CheckProof{Ran: c}
 	}
 	rows.Close()
+	srows, err := s.DB.QueryContext(ctx, `SELECT check_id, COALESCE(reason,''), COUNT(*) FROM check_run WHERE state='skipped' AND scan_id IN (`+scans+`) GROUP BY check_id, reason ORDER BY check_id, COUNT(*) DESC`, like)
+	if err != nil {
+		return nil, 0, err
+	}
+	seen := map[string]bool{}
+	for srows.Next() {
+		var id, reason string
+		var c int
+		if err := srows.Scan(&id, &reason, &c); err != nil {
+			srows.Close()
+			return nil, 0, err
+		}
+		if seen[id] { // rows are ordered most common first
+			continue
+		}
+		seen[id] = true
+		p := out[id]
+		p.SkipReason = reason
+		out[id] = p
+	}
+	srows.Close()
 	hrows, err := s.DB.QueryContext(ctx, `SELECT engine_ref, COUNT(DISTINCT scan_id) FROM finding_occurrence WHERE engine='native' AND scan_id IN (`+scans+`) GROUP BY engine_ref`, like)
 	if err != nil {
 		return nil, 0, err

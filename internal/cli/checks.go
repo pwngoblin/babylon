@@ -172,6 +172,8 @@ against a real target), **quiet** (ran but never found anything: shown not to fa
 				for _, it := range items {
 					if withCounts {
 						fmt.Fprintf(out, "  %-16s %2d/%d scans  %s\n", it.id, proofs[it.id].Hits, scans, it.name)
+					} else if r := proofs[it.id].SkipReason; r != "" {
+						fmt.Fprintf(out, "  %-16s %s  [skipped: %s]\n", it.id, it.name, r)
 					} else {
 						fmt.Fprintf(out, "  %-16s %s\n", it.id, it.name)
 					}
