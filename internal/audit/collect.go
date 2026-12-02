@@ -115,6 +115,9 @@ func Collect(ctx context.Context, r Runner) (*Facts, error) {
 	f.Files = ParseStat(run(cmdStat))
 	f.Sysctl = ParseSysctl(run(cmdSysctl))
 	f.Docker = ParseDocker(run(cmdDocker))
+	if f.Mac == nil { // Linux and other unix hosts; macOS application dependencies are out of scope
+		f.Deps = ParseLockfiles(run(cmdLockfiles))
+	}
 	collectBaseline(f, run)
 
 	if f.OS.ID == "" && len(f.Packages) == 0 {

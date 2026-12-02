@@ -188,6 +188,11 @@ func auditHost(ctx, bg context.Context, st *store.Store, cfg *AuditConfig, scanI
 		}
 	}
 
+	// Application dependencies pinned by lockfiles.
+	if err := depAudit(bg, st, scanID, assetID, addr, facts); err != nil {
+		return err
+	}
+
 	// Hardening rules.
 	var cfgRes []store.ConfigResult
 	rules := audit.RulesFor(facts)

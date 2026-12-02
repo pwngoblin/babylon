@@ -24,6 +24,7 @@ type Facts struct {
 	Baseline  *Baseline   // extra facts for the hardening rules (nil when not collected)
 	Mac       *MacFacts   // set for macOS hosts
 	Docker    *DockerInfo // nil when Docker is absent or not accessible to the audit account
+	Deps      []Dep       // application dependencies named by lockfiles under the application directories (see cmdLockfiles)
 	Errors    []string    // collection steps that failed (reported, never fatal)
 }
 

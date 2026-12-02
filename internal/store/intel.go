@@ -695,3 +695,14 @@ func alignCNA(vendor, product string, nvd [][2]string) [][2]string {
 	// range to all of them would multiply rows and claim things the CNA did not say. Better no vendor hint.
 	return nil
 }
+
+// HasOSVEcosystem reports whether any advisory range is indexed for an OSV ecosystem (or its ":"-variants). It lets a
+// caller tell "no matches" from "no data".
+func (s *Store) HasOSVEcosystem(ctx context.Context, ecosystem string) (bool, error) {
+	var one int
+	err := s.DB.QueryRowContext(ctx, `SELECT 1 FROM osv_affected WHERE `+ecosystemMatch("ecosystem")+` LIMIT 1`, ecosystemArgs(ecosystem)...).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}
