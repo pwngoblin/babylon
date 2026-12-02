@@ -73,6 +73,7 @@ func newDoctorCmd() *cobra.Command {
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "[%s] nuclei  self-test: %s\n", mark, detail)
 			}
+			fmt.Fprintf(cmd.OutOrStdout(), "[info] nvd     api key: %s\n", nvdKeyStatus(home))
 			doctorData(cmd.Context(), cmd.OutOrStdout(), home)
 			fmt.Fprintf(cmd.OutOrStdout(), "[info] privileges: %s\n", privilegeNote())
 			if failed {

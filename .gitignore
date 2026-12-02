@@ -15,3 +15,7 @@ testdata/spike/kev.json
 .playwright-mcp/
 ui-*.png
 /babylon
+
+# local secrets (the data directory is outside the repo, but a --home inside it must never be committed)
+secrets.json
+.secrets-*
