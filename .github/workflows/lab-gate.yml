@@ -23,7 +23,9 @@ jobs:
       - name: Install nmap and nuclei
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nmap
-          go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
+          # Built with Go 1.26 on purpose: Nuclei v3.11.1 built with Go 1.27 (this repo's toolchain) hangs on ordinary templates
+          # (its sonic JSON dependency does not support Go 1.27). The toolchain is pinned, never 'latest'. See docs/known-issues.md.
+          GOTOOLCHAIN=go1.26.0 go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: go build -o babylon ./cmd/babylon
       # The feed database is the slow part (a full NVD pull takes ~35 minutes). Restore the newest saved copy so

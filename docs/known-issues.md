@@ -1,28 +1,30 @@
 # Known issues
 
-## Nuclei stalls on some machines
+## Nuclei hangs when it is built with Go 1.27
 
-**Symptom.** A scan sits in the `nuclei-detect` or `nuclei-scan` stage for a long time, or `babylon doctor` reports
-`nuclei self-test: FAIL ... did not complete`. Running `nuclei` by hand with three or more templates against any
-local web server never exits, uses almost no CPU, and prints nothing.
+**Symptom.** A scan sits in the `nuclei-detect` or `nuclei-scan` stage, the job fails with "nuclei stalled ... the tool looks
+stuck on this machine", and Nuclei-dependent expectations in the lab gate are skipped ("needs nuclei"). `babylon doctor` shows
+`[warn] nuclei  build: ...`. Running Nuclei by hand prints `WARNING: sonic/ast only supports (go1.17~1.26 ...)` on every start,
+and templates such as `wordpress-importer` run until killed with almost no CPU.
 
-**What is known (Nuclei v3.11.1, macOS arm64, Go 1.27).**
-- It is the Nuclei process, not Babylon, Docker or the target: it reproduces against a plain Python web server.
-- One or two templates finish in milliseconds; three or more stall. Concurrency, rate limit, scan strategy,
-  resolver, clustering, retry and memory-guard options make no difference. A fresh `HOME` and a clean environment
-  make no difference.
-- A goroutine dump (`kill -QUIT`) shows the engine waiting on a worker group whose workers no longer exist, so this
-  looks like a defect inside Nuclei's work pool rather than slow requests.
+**Cause (found 2026-12-02).** Nuclei v3.11.1 depends on the sonic JSON library, which does not support Go 1.27 and falls back in a
+way that hangs on ordinary templates. A Nuclei built with Go 1.27 (the Homebrew bottle on the dev Mac, and `go install` with this
+repository's toolchain on CI) is affected; the same release built with `GOTOOLCHAIN=go1.26.0` is not: on the lab,
+`wordpress-importer` finishes in 0.15 s instead of hanging past 120 s. It is not machine-specific: CI and the dev Mac stalled
+identically. Earlier notes here (batch size, concurrency, "a worker group whose workers no longer exist") described the symptom,
+not the cause.
 
-**What Babylon does about it.**
-- Templates run in batches of 100 with a deadline each. A batch that stalls is split until the stuck template is
-  isolated and skipped; skipped templates are listed in the scan coverage (`nuclei-stalled-templates`).
-- After four stalls in a row the job fails with a clear message instead of holding the scan for 45 minutes.
-- `babylon doctor` runs a short self-test and fails when Nuclei cannot finish a 12-template run.
+**Fix.** Install a Nuclei built with Go 1.26 or older:
+`GOTOOLCHAIN=go1.26.0 go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1` (an explicit, pinned version). The lab
+gate installs it this way. `babylon doctor` warns when it sees the sonic warning, because the self-test passes on a bad build.
 
-**What you can try.** Scans on the same machine and Nuclei version completed earlier the same day, so the trigger is
-not yet understood. Try a different Nuclei release (untested here) or another machine. Everything that does not use Nuclei (Nmap, native checks, CVE matching, credentialed audits,
-reports) is unaffected.
+**What Babylon does when it happens anyway.** Templates run in batches with a deadline each; a batch that stalls is split until the
+stuck template is isolated and skipped (listed in the scan coverage as `nuclei-stalled-templates`); after four stalls in a row, or
+5 minutes lost in one job, the job fails with a message naming the templates and targets. Everything that does not use Nuclei
+(Nmap, native checks, CVE matching, credentialed audits, reports) is unaffected.
+
+**Separate, smaller issue.** Even with a working Nuclei, `wordpress-plugin-detect` needs about 56 s on the lab's five web targets
+(CPU-bound regexes), while the batch deadline for one template over five targets is 45 s, so it can still be reported as a stall.
 
 ## Windows
 

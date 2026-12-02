@@ -421,7 +421,9 @@ func (n *nucleiRuntime) batchDeadline(templates, targets int) time.Duration {
 		rate = 100
 	}
 	expected := time.Duration(templates*targets*2/rate) * time.Second
-	d := 3*expected + 45*time.Second
+	// 20 s per target on top: a CPU-bound template (many regex matchers over large pages) is slow, not stuck. On the lab,
+	// wordpress-plugin-detect needs 56 s for 5 targets with a working Nuclei; the old fixed 45 s counted that as a stall.
+	d := 3*expected + 45*time.Second + time.Duration(targets)*20*time.Second
 	if n.timeout > 0 && d > n.timeout {
 		d = n.timeout
 	}

@@ -360,3 +360,15 @@ func TestNameListNamesWhatWasRunning(t *testing.T) {
 		t.Errorf("empty list = %q", got)
 	}
 }
+
+func TestBatchDeadlineGrowsWithTargets(t *testing.T) {
+	n := &nucleiRuntime{rate: 100}
+	one, five := n.batchDeadline(1, 1), n.batchDeadline(1, 5)
+	if five <= one || five < 56*time.Second*2 {
+		t.Errorf("deadline for 5 targets (%v) must clearly exceed the 56 s a heavy template needs, and the 1-target one (%v)", five, one)
+	}
+	capped := &nucleiRuntime{rate: 100, timeout: 30 * time.Second}
+	if got := capped.batchDeadline(10, 50); got != 30*time.Second {
+		t.Errorf("the job timeout must still cap the deadline, got %v", got)
+	}
+}

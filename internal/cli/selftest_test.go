@@ -74,3 +74,13 @@ func TestHomePermWarnings(t *testing.T) {
 		t.Fatalf("warnings: %q", w)
 	}
 }
+
+func TestSonicWarningIsRecognised(t *testing.T) {
+	bad := "WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json\n[INF] Nuclei Engine Version: v3.11.1"
+	if sonicWarning(bad) == "" {
+		t.Error("the sonic warning must be reported")
+	}
+	if sonicWarning("[INF] Nuclei Engine Version: v3.11.1") != "" {
+		t.Error("a clean version line must not be reported")
+	}
+}
