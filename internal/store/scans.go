@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -248,6 +250,29 @@ type ScanDiff struct {
 // means not seen in b; it is only meaningful if b covered the same hosts and
 // engines (see coverage), which callers should state.
 func (s *Store) DiffScans(ctx context.Context, a, b int64) (ScanDiff, error) {
+	return s.diffScans(ctx, a, b, func(f FindingRow) string { return "id:" + strconv.FormatInt(f.ID, 10) })
+}
+
+// DiffScansByCVE compares two scans by what a finding is about, not by Babylon's own finding identity: host, port,
+// protocol and the finding's CVE set (or, for findings without a CVE, its lower-cased title). It exists for comparing a
+// scan imported from another tool (.nessus) with a native scan, whose findings have different identities for the same
+// vulnerability. It is coarser: two findings with the same CVEs on the same port count as one.
+func (s *Store) DiffScansByCVE(ctx context.Context, a, b int64) (ScanDiff, error) {
+	return s.diffScans(ctx, a, b, func(f FindingRow) string {
+		cves := append([]string(nil), f.CVEs...)
+		for i := range cves {
+			cves[i] = strings.ToUpper(strings.TrimSpace(cves[i]))
+		}
+		sort.Strings(cves)
+		what := "title:" + strings.ToLower(strings.TrimSpace(f.Title))
+		if len(cves) > 0 {
+			what = "cve:" + strings.Join(cves, ",")
+		}
+		return fmt.Sprintf("%s|%d|%s|%s", f.Address, f.Port, f.Proto, what)
+	})
+}
+
+func (s *Store) diffScans(ctx context.Context, a, b int64, key func(FindingRow) string) (ScanDiff, error) {
 	fa, err := s.ListFindings(ctx, a, "")
 	if err != nil {
 		return ScanDiff{}, err
@@ -256,22 +281,22 @@ func (s *Store) DiffScans(ctx context.Context, a, b int64) (ScanDiff, error) {
 	if err != nil {
 		return ScanDiff{}, err
 	}
-	inA := map[int64]bool{}
+	inA := map[string]bool{}
 	for _, f := range fa {
-		inA[f.ID] = true
+		inA[key(f)] = true
 	}
-	inB := map[int64]bool{}
+	inB := map[string]bool{}
 	var d ScanDiff
 	for _, f := range fb {
-		inB[f.ID] = true
-		if inA[f.ID] {
+		inB[key(f)] = true
+		if inA[key(f)] {
 			d.Persisting = append(d.Persisting, f)
 		} else {
 			d.New = append(d.New, f)
 		}
 	}
 	for _, f := range fa {
-		if !inB[f.ID] {
+		if !inB[key(f)] {
 			d.Resolved = append(d.Resolved, f)
 		}
 	}
