@@ -120,3 +120,16 @@ services:
   ssh-alma-9:
     build: {context: ssh, dockerfile: Dockerfile.rocky, args: {BASE: "almalinux:9.1"}}
     ports: ["${LAB_SSH_ALMA_9_ADDR:-127.0.0.1}:12308:22"]
+
+  tomcat-ajp:            # Tomcat 8.5.50: AJP connector open on all interfaces (Ghostcat precondition) and end-of-life 8.5
+    image: tomcat:8.5.50-jdk8
+    platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated
+    ports: ["127.0.0.1:18084:8080", "127.0.0.1:8009:8009"]
+
+  mail-plain:            # Postfix + Dovecot with no TLS and VRFY enabled: BBL-TCP-0002/0008/0009/0010
+    build: {context: mail}
+    ports: ["127.0.0.1:12525:25", "127.0.0.1:12110:110", "127.0.0.1:12143:143"]
+
+  dns-open:              # dnsmasq answering any query: dns-recursion
+    build: {context: dns}
+    ports: ["127.0.0.1:53:53/tcp", "127.0.0.1:53:53/udp"]
