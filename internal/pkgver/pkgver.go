@@ -11,7 +11,7 @@ import (
 )
 
 // Compare returns -1, 0 or 1 for a<b, a==b, a>b under the named scheme
-// ("deb", "rpm" or "apk"). ok is false for an unknown scheme.
+// ("deb", "rpm", "apk", "semver" for npm and Go, or "pep440" for PyPI). ok is false for an unknown scheme.
 func Compare(scheme, a, b string) (int, bool) {
 	switch scheme {
 	case "deb":
@@ -20,6 +20,10 @@ func Compare(scheme, a, b string) (int, bool) {
 		return RPM(a, b), true
 	case "apk":
 		return APK(a, b), true
+	case "semver":
+		return Semver(a, b), true
+	case "pep440":
+		return PEP440(a, b), true
 	}
 	return 0, false
 }
