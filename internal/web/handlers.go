@@ -212,10 +212,12 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 		ctype, ext, err = "text/html", "html", report.WriteHTML(&buf, rep)
 	case "nessus":
 		ctype, ext, err = "application/xml", "nessus", report.WriteNessus(&buf, rep)
+	case "sarif":
+		ctype, ext, err = "application/sarif+json", "sarif", report.WriteSARIF(&buf, rep)
 	case "md", "markdown", "":
 		ctype, ext, err = "text/markdown", "md", report.WriteMarkdown(&buf, rep)
 	default:
-		writeErr(w, 400, "format must be json, md, csv, html or nessus")
+		writeErr(w, 400, "format must be json, md, csv, html, nessus or sarif")
 		return
 	}
 	if err != nil {

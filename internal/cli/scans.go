@@ -136,8 +136,10 @@ func newScansCmd() *cobra.Command {
 				werr = report.WriteHTML(w, r)
 			case "nessus":
 				werr = report.WriteNessus(w, r)
+			case "sarif":
+				werr = report.WriteSARIF(w, r)
 			default:
-				return fmt.Errorf("unknown format %q (json, md, csv, html, pdf, nessus)", format)
+				return fmt.Errorf("unknown format %q (json, md, csv, html, pdf, nessus, sarif)", format)
 			}
 			if werr != nil || encEnv == "" {
 				return werr
@@ -149,7 +151,7 @@ func newScansCmd() *cobra.Command {
 			return os.WriteFile(outFile, blob, 0o600)
 		},
 	}
-	exp.Flags().StringVar(&format, "format", "md", "json, md, csv, html, nessus (.nessus v2) or pdf (pdf needs Chrome/Chromium/weasyprint)")
+	exp.Flags().StringVar(&format, "format", "md", "json, md, csv, html, nessus (.nessus v2), sarif (2.1.0) or pdf (pdf needs Chrome/Chromium/weasyprint)")
 	exp.Flags().StringVarP(&outFile, "output", "o", "", "write to a file (mode 0600) instead of stdout")
 	exp.Flags().StringVar(&accuracy, "accuracy", "", "override the scan's report accuracy (normal or avoid-false-alarms)")
 	exp.Flags().StringVar(&encEnv, "encrypt-env", "", "encrypt the report with the passphrase (at least 12 characters) in this environment variable; needs -o (decrypt with `scans decrypt`)")
