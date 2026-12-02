@@ -260,8 +260,12 @@ assessed". With neither, explains every live host.`,
 	dec.Flags().StringVarP(&decOut, "output", "o", "", "write to a file (mode 0600) instead of stdout")
 	cmd.AddCommand(dec)
 
-	cmd.AddCommand(&cobra.Command{
+	var diffMatch string
+	diffCmd := &cobra.Command{
 		Use: "diff <older-id> <newer-id>", Short: "Compare findings between two scans", Args: cobra.ExactArgs(2),
+		Long: `Compares the findings of two scans. By default a finding is the same finding when Babylon's own identity matches.
+When either scan was imported from another tool (template "imported"), identities differ for the same vulnerability, so
+the comparison is made by host, port, protocol and CVE set instead; --match cve forces that, --match identity the default.`,
 		RunE: func(c *cobra.Command, args []string) error {
 			x, err := parseID(args[0])
 			if err != nil {
@@ -276,12 +280,30 @@ assessed". With neither, explains every live host.`,
 				return err
 			}
 			defer a.Close()
-			d, err := a.St.DiffScans(c.Context(), x, y)
+			byCVE := diffMatch == "cve"
+			if diffMatch == "" {
+				for _, id := range []int64{x, y} {
+					if sm, err := a.St.GetScanSummary(c.Context(), id); err == nil && sm.Template == "imported" {
+						byCVE = true
+					}
+				}
+			} else if diffMatch != "cve" && diffMatch != "identity" {
+				return fmt.Errorf("--match must be identity or cve")
+			}
+			var d store.ScanDiff
+			if byCVE {
+				d, err = a.St.DiffScansByCVE(c.Context(), x, y)
+			} else {
+				d, err = a.St.DiffScans(c.Context(), x, y)
+			}
 			if err != nil {
 				return err
 			}
 			w := c.OutOrStdout()
 			fmt.Fprintf(w, "Comparing scan %d -> %d\n", x, y)
+			if byCVE {
+				fmt.Fprintln(w, "(matched by host, port, protocol and CVE set: coarser than Babylon's own finding identity)")
+			}
 			show := func(title string, list []store.FindingRow) {
 				fmt.Fprintf(w, "\n%s (%d)\n", title, len(list))
 				for _, f := range list {
@@ -293,7 +315,9 @@ assessed". With neither, explains every live host.`,
 			fmt.Fprintf(w, "\nPersisting: %d\n", len(d.Persisting))
 			return nil
 		},
-	})
+	}
+	diffCmd.Flags().StringVar(&diffMatch, "match", "", "identity (Babylon's finding identity) or cve (host, port, protocol, CVE set); default: cve when a scan was imported, else identity")
+	cmd.AddCommand(diffCmd)
 
 	var yes bool
 	del := &cobra.Command{
