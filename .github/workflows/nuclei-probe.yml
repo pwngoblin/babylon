@@ -1,0 +1,41 @@
+name: nuclei-probe
+# Does Babylon's Nuclei self-test (the same one `babylon doctor` runs: a short local run that must finish) pass with a
+# given pinned Nuclei release on a GitHub Linux runner? The lab gate shows Nuclei stalling there (issue #70), so this
+# bisects versions. Manual only; versions are explicit pins, never `latest`.
+# Result of the first run (2026-12-01, ubuntu runner): self-test passes on v3.7.1, v3.9.0, v3.10.0, v3.11.0 and
+# v3.11.1, and fails on v3.6.2 and v3.8.0.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: nuclei ${{ matrix.nuclei }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        nuclei: [v3.6.2, v3.7.1, v3.8.0, v3.9.0, v3.10.0, v3.11.0, v3.11.1]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}
+      - name: Install this Nuclei release
+        run: |
+          go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@${{ matrix.nuclei }}
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: go build -o babylon ./cmd/babylon
+      - name: Download the Nuclei templates (the self-test uses a few of them)
+        run: ./babylon update-feeds --only nuclei-templates --home "$RUNNER_TEMP/bbl"
+      - name: Self-test
+        shell: bash
+        run: |
+          nuclei -version 2>&1 | tail -2
+          out=$(./babylon doctor --home "$RUNNER_TEMP/bbl" 2>&1 || true)
+          echo "$out" | grep -i "nuclei"
+          echo "$out" | grep -qF "[ok  ] nuclei  self-test" && r=ok || r=FAIL
+          echo "### nuclei ${{ matrix.nuclei }}: $r" >> "$GITHUB_STEP_SUMMARY"
+          [ "$r" = ok ]
