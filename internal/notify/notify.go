@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,6 +31,7 @@ type Config struct {
 		URL    string `yaml:"url"`
 		Format string `yaml:"format"` // slack (default, also Teams/Mattermost: {"text":...}) or json
 	} `yaml:"webhook"`
+	Email       *Email `yaml:"email"`        // optional; TLS required (see email.go)
 	MinSeverity string `yaml:"min_severity"` // default high
 	AlwaysKEV   *bool  `yaml:"always_kev"`   // default true: a known-exploited finding always notifies
 	MaxListed   int    `yaml:"max_listed"`   // default 10
@@ -63,9 +65,19 @@ func Load(home string) (*Config, error) {
 }
 
 func (c *Config) validate() error {
-	u, err := url.Parse(c.Webhook.URL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return fmt.Errorf("webhook.url must be an http(s) URL")
+	if c.Webhook.URL == "" && !c.Email.enabled() {
+		return fmt.Errorf("configure at least one of webhook.url or email")
+	}
+	if c.Webhook.URL != "" {
+		u, err := url.Parse(c.Webhook.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return fmt.Errorf("webhook.url must be an http(s) URL")
+		}
+	}
+	if c.Email.enabled() {
+		if err := c.Email.validate(); err != nil {
+			return err
+		}
 	}
 	switch c.Webhook.Format {
 	case "":
@@ -186,8 +198,25 @@ func clean(s string) string {
 	}, s)
 }
 
-// Send posts the message. The URL is never included in errors.
+// Send delivers the message to every configured channel and reports all failures (one channel failing does not stop
+// the other). Secrets are never included in errors.
 func (c *Config) Send(ctx context.Context, m *Message) error {
+	var errs []error
+	if c.Webhook.URL != "" {
+		if err := c.sendWebhook(ctx, m); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.Email.enabled() {
+		if err := c.Email.send(ctx, m); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// sendWebhook posts the message. The URL is never included in errors.
+func (c *Config) sendWebhook(ctx context.Context, m *Message) error {
 	var body []byte
 	if c.Webhook.Format == "json" {
 		body, _ = json.Marshal(m)
