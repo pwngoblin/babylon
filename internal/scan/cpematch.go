@@ -72,6 +72,19 @@ func matchHost(ctx context.Context, st *store.Store, scanID int64, addr string, 
 			continue
 		}
 		assetID = s.AssetID
+		// A Debian/Ubuntu SSH banner names the exact package: ask the distribution's advisories instead of guessing from
+		// the upstream version.
+		if fs, handled, err := bannerAdvisoryFindings(ctx, st, s); err != nil {
+			return err
+		} else if handled {
+			for _, f := range fs {
+				if err := st.RecordFinding(ctx, scanID, f); err != nil {
+					return err
+				}
+			}
+			checked++
+			continue
+		}
 		hits, stats, err := matcher.Match(ctx, st, matcher.Service{
 			Address: s.Address, Port: s.Port, Proto: s.Proto, Name: s.Name, Product: s.Product, Version: s.Version,
 			Extra: s.Extra, Banner: s.Banner, OS: s.OS, CPEs: s.CPEs,
