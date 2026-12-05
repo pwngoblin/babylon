@@ -259,6 +259,7 @@ async function newScanView() {
   const accuracy = el('select', { id: 'accuracy' }, el('option', { value: 'normal' }, 'Normal: show unverified (version-based) findings separately'), el('option', { value: 'avoid-false-alarms' }, 'Avoid false alarms: hide unverified findings'));
   const creds = el('input', { type: 'checkbox', id: 'creds' });
   const authz = el('input', { type: 'checkbox', id: 'authz' });
+  const assumeUp = el('input', { type: 'checkbox', id: 'assume_up' });
   const repeat = el('select', { id: 'repeat' }, ...[['', 'Run once'], ['60', 'Repeat every hour'], ['1440', 'Repeat every day'], ['10080', 'Repeat every week'], ['43200', 'Repeat every 30 days']].map(([v, t]) => el('option', { value: v }, t)));
   const submit = el('button', { type: 'submit', class: 'primary' }, 'Start scan');
 
@@ -274,6 +275,7 @@ async function newScanView() {
     el('details', { style: 'margin-top:16px' }, el('summary', {}, 'Advanced'),
       el('label', { class: 'inline' }, active, el('span', {}, 'Allow active probes (Full template only). Non-destructive, but sends more requests.')),
       el('label', { class: 'inline' }, creds, el('span', {}, 'Check default credentials. May trigger account lockouts; use only where that is acceptable.')),
+      el('label', { class: 'inline' }, assumeUp, el('span', {}, 'Treat targets as alive (skip host discovery). Use for a host whose firewall drops pings; up to 256 addresses.')),
       el('label', { class: 'inline' }, authz, el('span', {}, 'I am authorized to scan non-private (public) addresses.'))),
     el('div', { class: 'row', style: 'margin-top:20px' }, submit, el('a', { href: '#/', class: 'btn' }, 'Cancel')));
 
@@ -284,7 +286,7 @@ async function newScanView() {
       const body = {
         name: name.value.trim(), template: tpl, accuracy: accuracy.value, ports: ports.value.trim(),
         targets: targets.value.split(/[\s,]+/).map(s => s.trim()).filter(Boolean),
-        allow_active: active.checked, check_default_creds: creds.checked, authorized: authz.checked,
+        allow_active: active.checked, check_default_creds: creds.checked, authorized: authz.checked, assume_up: assumeUp.checked,
       };
       if (repeat.value) {
         const r = await api('/api/schedules', { method: 'POST', body: { name: body.name, every_minutes: +repeat.value, scan: body } });

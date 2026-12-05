@@ -32,6 +32,7 @@ type Opts struct {
 	MaxRatePPS  int
 	HostTimeout time.Duration
 	Timing      policy.Timing // pacing profile; zero value behaves like standard
+	AssumeUp    bool          // host discovery off: every target is reported alive without being probed
 	Ports       string        // validated port list overriding the template (e.g. "22,80,8000-8100"); "" = template default
 }
 
@@ -128,7 +129,11 @@ func SweepArgs(targets []string, xmlPath string, o Opts) ([]string, error) {
 	if err := checkTargets(targets); err != nil {
 		return nil, err
 	}
-	args := append([]string{"-sn", "-PE", "-PS22,80,443,445,3389", "-PA80,443"}, common(xmlPath, o)...)
+	probes := []string{"-sn", "-PE", "-PS22,80,443,445,3389", "-PA80,443"}
+	if o.AssumeUp {
+		probes = []string{"-sn", "-Pn"} // lists each target as up without sending probes
+	}
+	args := append(probes, common(xmlPath, o)...)
 	return append(args, targets...), nil
 }
 
