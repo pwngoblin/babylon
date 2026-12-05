@@ -66,6 +66,8 @@ export WPW='your-windows-password'
 ./babylon scan 10.0.0.8 -t credentialed --winrm-user scanner --winrm-password-env WPW --winrm-insecure-tls
 ```
 
+Scan a **mixed fleet** (Linux, macOS, Windows, databases) from one inventory file, with no secrets in it (passwords are named by environment variable): `babylon fleet check fleet.yaml`, then `babylon fleet scan fleet.yaml --yes`. Each group runs as its own scan; a group whose credentials are missing is reported as not scanned, never downgraded to an unauthenticated scan. See `docs/examples/fleet.yaml`.
+
 Add your own checks as YAML in `~/.babylon/checks/` (`babylon checks validate`, `babylon checks test`; see `internal/pack/builtin` for examples).
 
 Keep track over time: `babylon trend` shows new and resolved findings per scan. `babylon triage add 42 --status accepted-risk --reason "patch window" --expires 90d` hides a finding until it expires. `babylon assets set 10.0.0.5 --criticality high` ranks that host's findings higher; `--fragile` stops active probes against it.
