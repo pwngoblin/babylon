@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -159,5 +160,93 @@ func TestMissingNmapIsPermanent(t *testing.T) {
 	case <-done: // returned promptly: no hour-long backoff, so it was not retried
 	case <-time.After(5 * time.Second):
 		t.Fatal("missing tool must fail permanently, not retry with backoff")
+	}
+}
+
+// fakeNmapEmptyScans installs an nmap whose first `empty` port scans exit 0 at once with no <host> element (the
+// instant failure seen on a real host); later port scans copy the fixture. A -sn sweep always reports 10.0.0.5 up.
+func fakeNmapEmptyScans(t *testing.T, empty int) (logPath string) {
+	t.Helper()
+	dir := t.TempDir()
+	logPath = filepath.Join(dir, "calls.log")
+	scanFx, _ := filepath.Abs("../../testdata/nmap/tls.xml")
+	sweepFx, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
+	script := `#!/bin/sh
+echo "$@" >> "` + logPath + `"
+out=""; sweep=0
+for a in "$@"; do [ "$a" = "-sn" ] && sweep=1; done
+while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
+if [ $sweep = 1 ]; then cp "` + sweepFx + `" "$out"; exit 0; fi
+n=$(grep -vc -e '^-sn' "` + logPath + `")
+if [ "$n" -le ` + strconv.Itoa(empty) + ` ]; then
+  echo '<?xml version="1.0"?><nmaprun scanner="nmap"><runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>' > "$out"
+else cp "` + scanFx + `" "$out"; fi
+`
+	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return logPath
+}
+
+func shortenInstantRetry(t *testing.T) {
+	t.Helper()
+	oldLimit, oldPause := instantEmptyLimit, instantEmptyPause
+	instantEmptyLimit, instantEmptyPause = time.Minute, time.Millisecond
+	t.Cleanup(func() { instantEmptyLimit, instantEmptyPause = oldLimit, oldPause })
+}
+
+func portscanCalls(t *testing.T, log string) int {
+	t.Helper()
+	b, _ := os.ReadFile(log)
+	n := 0
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if l != "" && !strings.HasPrefix(l, "-sn") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestInstantEmptyPortscanIsRetriedOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script")
+	}
+	shortenInstantRetry(t)
+	log := fakeNmapEmptyScans(t, 1)
+	st, id, res := setup(t, policy.TemplateBasic)
+	sum := run(t, st, id, res)
+	if sum.Status != store.ScanCompleted || portscanCalls(t, log) != 2 {
+		t.Fatalf("status=%v portscan calls=%d", sum.Status, portscanCalls(t, log))
+	}
+	if rows, _ := st.ListServices(context.Background(), id); len(rows) != 1 || rows[0].Port != 443 {
+		t.Fatalf("the retry's result was not stored: %+v", rows)
+	}
+}
+
+func TestPersistentEmptyPortscanIsRetriedOnlyOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script")
+	}
+	shortenInstantRetry(t)
+	log := fakeNmapEmptyScans(t, 99)
+	st, id, res := setup(t, policy.TemplateBasic)
+	run(t, st, id, res)
+	if n := portscanCalls(t, log); n != 2 {
+		t.Fatalf("an empty result must be retried exactly once, got %d port scans", n)
+	}
+}
+
+func TestSlowEmptyPortscanIsNotRetried(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nmap is a shell script")
+	}
+	shortenInstantRetry(t)
+	instantEmptyLimit = time.Nanosecond // every run counts as slow: a filtered host that took its time
+	log := fakeNmapEmptyScans(t, 99)
+	st, id, res := setup(t, policy.TemplateBasic)
+	run(t, st, id, res)
+	if n := portscanCalls(t, log); n != 1 {
+		t.Fatalf("a slow empty scan must not be retried, got %d port scans", n)
 	}
 }

@@ -230,6 +230,11 @@ func ExplainHost(ctx context.Context, st *store.Store, scanID int64, address, ac
 			e.Findings++
 		}
 	}
+	for _, nh := range r.NoPortData {
+		if nh == address {
+			e.Warnings = append(e.Warnings, "no port state was recorded for this host (it answered, but a firewall may have dropped every probe): this is not a clean result")
+		}
+	}
 	for _, d := range r.DataWarnings {
 		e.Warnings = append(e.Warnings, d.Message)
 	}

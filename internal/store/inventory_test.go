@@ -76,3 +76,22 @@ func TestSameAssetAcrossScans(t *testing.T) {
 		t.Fatalf("assets=%d services=%d (asset shared, services per scan)", assets, services)
 	}
 }
+
+func TestHostsWithoutServices(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "n.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	defer s.Close()
+	ctx := context.Background()
+	id, _ := s.CreateScan(ctx, "t", "basic", []string{"10.0.0.0/24"}, map[string]any{})
+	// .5 answered but the port scan recorded nothing (all filtered); .6 has a closed port recorded; .7 is down.
+	_ = s.IngestHost(ctx, id, model.Host{Address: "10.0.0.5", State: "up"})
+	_ = s.IngestHost(ctx, id, model.Host{Address: "10.0.0.6", State: "up", Ports: []model.Port{{Number: 22, Proto: "tcp", State: "open", Service: model.Service{Name: "ssh"}}}})
+	_ = s.IngestHost(ctx, id, model.Host{Address: "10.0.0.7", State: "down"})
+	got, err := s.HostsWithoutServices(ctx, id)
+	if err != nil || len(got) != 1 || got[0] != "10.0.0.5" {
+		t.Fatalf("got %v, %v; want only 10.0.0.5", got, err)
+	}
+}

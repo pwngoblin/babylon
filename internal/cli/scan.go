@@ -258,6 +258,9 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 		fmt.Fprintf(w, " (%d service checks skipped: see coverage)", n)
 	}
 	fmt.Fprint(w, "\n\n")
+	for _, h := range report.NoPortData(bg, st, id) {
+		fmt.Fprintf(w, "  WARNING: %s answered but no port state was recorded; a firewall may be dropping every probe. This is NOT a clean result.\n\n", h)
+	}
 	if len(live) == 0 {
 		fmt.Fprint(w, "  No host answered discovery. A host whose firewall drops pings (default Windows) looks dead; if you know it is up,\n  scan it again with --assume-up to skip discovery and port-scan it directly.\n\n")
 	}
