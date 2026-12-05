@@ -309,3 +309,7 @@ Unauthenticated scan of the owner's own Windows 10 PC (192.168.88.111), which dr
 - **Reading.** The failure is intermittent and not caused by the flags. The PC drops pings, so a missing ARP entry on the Mac is the likely cause; not proven. The firewall filters 135, 139, 445, 3389 and 5985, so an unauthenticated scan sees almost nothing: that is normal for a healthy PC, not a miss.
 - **Bug.** A live host with no `<host>` element was treated as a clean result. `fix/empty-portscan-warning` (#122) makes it a warning. An automatic retry is not built.
 - **Not done.** Windows credentialed audit (WinRM, #53) against a real machine: the transport has still never connected to one. `PROGRESS.md` is unchanged (no score is justified).
+
+## Same day: retry and DNS zone transfer (2026-12-05)
+- **Instant-empty retry (#122).** A port scan that exits 0 in under 3 s with no `<host>` element is retried once; a slow empty scan (a really filtered host) is not. Three tests with a fake nmap. Not yet seen on the real PC, because the failure is intermittent.
+- **`dns-zone-transfer` (#127, part of #74).** Read-only AXFR over TCP/53 for zones derived from the host's reverse-DNS name and its /24 reverse zone; only the first reply message is read. Mock-tested only: the Docker daemon was not running, so there is no lab manifest entry and it has never met a real name server.
