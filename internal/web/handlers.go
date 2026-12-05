@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"babylon/internal/app"
 	"babylon/internal/policy"
@@ -53,15 +54,22 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 
 type scanOut struct {
 	store.ScanSummary
-	Running  bool     `json:"running"`
-	Error    string   `json:"error,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
-	Accuracy string   `json:"accuracy"`
+	Running bool `json:"running"`
+	// RunningElsewhere names the other process (for example a CLI scan) that is running this scan right now.
+	RunningElsewhere string   `json:"running_elsewhere,omitempty"`
+	Error            string   `json:"error,omitempty"`
+	Warnings         []string `json:"warnings,omitempty"`
+	Accuracy         string   `json:"accuracy"`
 }
 
 func (s *Server) scanOut(r *http.Request, sm store.ScanSummary) scanOut {
 	e, w := s.mgr.lastError(sm.ID)
-	return scanOut{ScanSummary: sm, Running: s.mgr.isRunning(sm.ID), Error: e, Warnings: w, Accuracy: s.app.Accuracy(r.Context(), sm.ID)}
+	running := s.mgr.isRunning(sm.ID)
+	elsewhere := ""
+	if !running {
+		elsewhere = s.app.St.LeaseOwner(r.Context(), sm.ID, time.Now())
+	}
+	return scanOut{ScanSummary: sm, Running: running, RunningElsewhere: elsewhere, Error: e, Warnings: w, Accuracy: s.app.Accuracy(r.Context(), sm.ID)}
 }
 
 func (s *Server) listScans(w http.ResponseWriter, r *http.Request) {
@@ -257,6 +265,10 @@ func (s *Server) resumeScan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "scan already completed")
 		return
 	}
+	if owner := s.app.St.LeaseOwner(r.Context(), id, time.Now()); owner != "" && !s.mgr.isRunning(id) {
+		writeErr(w, 409, "the scan is already running in another process ("+owner+"); stop it there first")
+		return
+	}
 	if err := s.mgr.start(id); err != nil {
 		writeErr(w, 409, err.Error())
 		return
@@ -272,6 +284,10 @@ func (s *Server) deleteScan(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.mgr.isRunning(id) {
 		writeErr(w, 409, "cancel the scan before deleting it")
+		return
+	}
+	if owner := s.app.St.LeaseOwner(r.Context(), id, time.Now()); owner != "" {
+		writeErr(w, 409, "the scan is running in another process ("+owner+"); stop it there before deleting it")
 		return
 	}
 	if err := s.app.RemoveScanData(r.Context(), id); err != nil {

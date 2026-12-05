@@ -80,7 +80,7 @@ func (m *manager) start(id int64) error {
 			m.errs[id] = err.Error()
 		}
 		m.mu.Unlock()
-		if err != nil {
+		if err != nil && !errors.Is(err, store.ErrLeaseHeld) { // the other process owns the scan: leave its status alone
 			// A setup failure (e.g. unusable sudo) leaves the scan pending; mark it failed so it is visible.
 			if sc, e := m.app.St.GetScan(context.Background(), id); e == nil && (sc.Status == store.ScanPending || sc.Status == store.ScanRunning) {
 				st := store.ScanFailed

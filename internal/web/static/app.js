@@ -113,7 +113,7 @@ async function scansView() {
       return el('tr', { class: 'click', onclick: () => { location.hash = '#/scan/' + s.ID; } },
         el('td', {}, chk),
         el('td', {}, el('a', { href: '#/scan/' + s.ID, onclick: e => e.stopPropagation() }, s.Name || ('Scan ' + s.ID))),
-        el('td', {}, badge(s.running ? 'running' : s.Status)),
+        el('td', {}, badge(s.running || s.running_elsewhere ? 'running' : s.Status)),
         el('td', {}, s.Template),
         el('td', { class: 'mono' }, (s.Targets || []).join(', ').slice(0, 40)),
         el('td', {}, s.JobsTotal ? el('div', {}, bar(s.JobsDone, s.JobsTotal), el('span', { class: 'muted' }, s.JobsDone + '/' + s.JobsTotal)) : '–'),
@@ -124,7 +124,7 @@ async function scansView() {
       el('div', { class: 'table-wrap' }, el('table', {},
         el('thead', {}, el('tr', {}, ...['', 'Scan', 'Status', 'Template', 'Targets', 'Progress', 'Findings', 'Started'].map(h => el('th', {}, h)))),
         el('tbody', {}, rows))));
-    if (!scans.some(s => s.running)) stopTimer();
+    if (!scans.some(s => s.running || s.running_elsewhere)) stopTimer();
   };
   mount(el('div', { class: 'row between' }, el('div', {}, el('h1', {}, 'Scans'), el('p', { class: 'sub' }, 'History is kept locally; nothing is deleted unless you delete it.')),
     el('a', { class: 'btn primary', href: '#/new' }, 'New scan')), body);
@@ -353,12 +353,12 @@ async function scanView(id, tab) {
   const load = async (force) => {
     const d = await api('/api/scans/' + id);
     const s = d.scan;
-    const changed = s.Status !== lastStatus || s.running || force || !lastReport;
+    const changed = s.Status !== lastStatus || s.running || s.running_elsewhere || force || !lastReport;
     lastStatus = s.Status;
     if (changed) lastReport = await api('/api/scans/' + id + '/report');
     renderHead(s, d.jobs || []);
     renderTab(s, d.jobs || [], lastReport);
-    if (!s.running) stopTimer();
+    if (!s.running && !s.running_elsewhere) stopTimer();
   };
 
   const act = async (path, method, okMsg) => {
@@ -368,24 +368,26 @@ async function scanView(id, tab) {
 
   function renderHead(s, jobs) {
     clear(head);
+    const elsewhere = !s.running && !!s.running_elsewhere;
     const running = s.running;
     head.append(
       el('div', { class: 'row between' },
         el('div', {}, el('h1', {}, s.Name || ('Scan ' + s.ID)), el('p', { class: 'sub' }, s.Template + ' · ' + (s.Targets || []).join(', '))),
-        el('div', { class: 'row' }, badge(running ? 'running' : s.Status),
+        el('div', { class: 'row' }, badge(running || elsewhere ? 'running' : s.Status),
           running ? el('button', { onclick: () => act('/api/scans/' + id + '/cancel', 'POST', 'Cancelling…') }, 'Cancel') : null,
-          !running && s.Status !== 'completed' ? el('button', { class: 'primary', onclick: () => act('/api/scans/' + id + '/resume', 'POST', 'Resuming…') }, 'Resume') : null,
+          !running && !elsewhere && s.Status !== 'completed' ? el('button', { class: 'primary', onclick: () => act('/api/scans/' + id + '/resume', 'POST', 'Resuming…') }, 'Resume') : null,
           el('a', { class: 'btn', href: '/api/scans/' + id + '/export?format=html' }, 'Export HTML'),
           el('a', { class: 'btn', href: '/api/scans/' + id + '/export?format=nessus' }, 'Export .nessus'),
           el('a', { class: 'btn', href: '/api/scans/' + id + '/export?format=md' }, 'MD'),
           el('a', { class: 'btn', href: '/api/scans/' + id + '/export?format=json' }, 'JSON'),
           el('a', { class: 'btn', href: '/api/scans/' + id + '/export?format=csv' }, 'CSV'),
-          el('button', { class: 'danger', disabled: running, onclick: async () => {
+          el('button', { class: 'danger', disabled: running || elsewhere, onclick: async () => {
             if (!confirm('Delete this scan and its raw output permanently?')) return;
             try { await api('/api/scans/' + id, { method: 'DELETE' }); toast('Scan deleted'); location.hash = '#/'; } catch (e) { toast(e.message); }
           } }, 'Delete'))),
       ...(s.error ? [el('div', { class: 'alert error', role: 'alert' }, 'Scan error: ' + s.error)] : []),
-      ...(running ? [progressPanel(s, jobs)] : []),
+      ...(elsewhere ? [el('div', { class: 'alert' }, 'This scan is running in another process (' + s.running_elsewhere + '), for example a terminal. This page follows its progress. Stop it where it was started (Ctrl-C).')] : []),
+      ...(running || elsewhere ? [progressPanel(s, jobs)] : []),
       el('nav', { class: 'tabs', 'aria-label': 'Scan sections' }, ...['overview', 'findings', 'hosts', 'coverage'].map(t =>
         el('a', { href: '#/scan/' + id + '/' + t, class: t === tab ? 'active' : '', 'aria-current': t === tab ? 'page' : null }, t[0].toUpperCase() + t.slice(1)))));
   }
