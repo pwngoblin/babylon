@@ -8,9 +8,14 @@ the scanned version satisfies any. Verdicts per match:
   consistent    the description states a range that contains the version
   mentioned     no range, but the description names exactly this version (weaker evidence)
   inconsistent  the description states ranges and none contains the version  -> candidate false positive, review by hand
-  unclear       no version statement could be parsed (description is generic)  -> not counted either way
+  unclear       no version statement could be parsed (description is generic)  -> second oracle, then not counted either way
+Second oracle (for matches the description cannot judge, and only when the match came from NVD ranges): the ranges the CVE
+Numbering Authority published in the CVE record itself (stored as source 'cna' / 'cvelist'), which NVD did not derive:
+  cna-consistent    one of those ranges for the same vendor:product contains the version
+  cna-inconsistent  such ranges exist and none contains the version  -> candidate false positive, review by hand
 Usage: precision.py [--fail-on-inconsistent] <babylon-report.json> [babylon.db]
-Exit 1 with --fail-on-inconsistent when any match is inconsistent (a regression gate for false positives).
+Exit 1 with --fail-on-inconsistent when any match is inconsistent by the description (a regression gate for false positives).
+CNA-range disagreements are reported but never fail the run.
 """
 import json, re, sqlite3, sys, os, collections
 
@@ -86,8 +91,44 @@ def verdict(desc, ver):
             return "consistent"
     return "mentioned" if mentions(desc, v) else "inconsistent"
 
+
+def row_contains(r, v):
+    """r = (exact, start_incl, start_excl, end_incl, end_excl); True/False/None (None: no usable bound)."""
+    ex, si, se, ei, ee = r
+    if ex:
+        t = vt(ex)
+        return None if t is None else cmp(v, t) == 0
+    bounds = [vt(x) if x else None for x in (si, se, ei, ee)]
+    if not any(b for b in bounds):
+        return None
+    for b, op in zip(bounds, ("si", "se", "ei", "ee")):
+        if not b:
+            continue
+        c = cmp(v, b)
+        if op == "si" and c < 0: return False
+        if op == "se" and c <= 0: return False
+        if op == "ei" and c > 0: return False
+        if op == "ee" and c >= 0: return False
+    return True
+
+def second_oracle(cve, vendor_product, ver, from_nvd):
+    """Judge a match from the CNA's own ranges. None when the match did not come from NVD or there is nothing to compare."""
+    v = vt(ver)
+    if not from_nvd or v is None or ":" not in vendor_product:
+        return None
+    vendor, product = vendor_product.split(":", 1)
+    rows = db.execute("select version_exact, v_start_incl, v_start_excl, v_end_incl, v_end_excl from cpe_match "
+                      "where cve_id=? and vendor=? and product=? and source in ('cna','cvelist') and vulnerable=1",
+                      (cve, vendor, product)).fetchall()
+    judged = [row_contains(r, v) for r in rows]
+    judged = [j for j in judged if j is not None]
+    if not judged:
+        return None
+    return "cna-consistent" if any(judged) else "cna-inconsistent"
+
 rows = collections.defaultdict(lambda: collections.Counter())
 bad = []
+cna_bad = []
 for f in report["findings"]:
     if "cpematch" not in (f.get("engines") or []) or not f.get("cve_ids") or not f.get("version"):
         continue
@@ -97,6 +138,14 @@ for f in report["findings"]:
     for cve in f["cve_ids"]:
         r = db.execute("select description from cve where cve_id=?", (cve,)).fetchone()
         v = verdict(r[0] if r else "", ver)
+        if v == "unclear":
+            ev = f.get("evidence") or ""
+            m = re.search(r"NVD affected range for ([^\s:]+:[^\s:]+):", ev)  # the exported finding carries vendor:product in its evidence
+            sec = second_oracle(cve, m.group(1) if m else "", ver, bool(m))
+            if sec:
+                v = sec
+                if sec == "cna-inconsistent":
+                    cna_bad.append((prod, ver, cve))
         rows[(prod, ver)][v] += 1
         if v == "inconsistent":
             bad.append((prod, ver, cve, (r[0] or "")[:260].replace("\n", " ")))
@@ -109,10 +158,17 @@ for (p, v), c in sorted(rows.items()):
     print(f"{p[:32]:32} {v[:14]:14} {n:>4} {c['consistent']:>6} {c['mentioned']:>6} {c['inconsistent']:>10} {c['unclear']:>8} {prec:>20}")
     tot.update(c)
 dec = tot["consistent"] + tot["mentioned"] + tot["inconsistent"]
-print(f"\nall: {sum(tot.values())} matches; decided {dec} ({tot['consistent']} by range, {tot['mentioned']} by named version, {tot['inconsistent']} inconsistent); unclear {tot['unclear']} ({tot['unclear']/max(1,sum(tot.values())):.0%})")
+print(f"\nall: {sum(tot.values())} matches; decided by the description {dec} ({tot['consistent']} by range, {tot['mentioned']} by named version, {tot['inconsistent']} inconsistent); unclear {tot['unclear']} ({tot['unclear']/max(1,sum(tot.values())):.0%})")
+print(f"second oracle (CNA/cvelist ranges, NVD-sourced matches only): {tot['cna-consistent']} consistent, {tot['cna-inconsistent']} inconsistent; still undecided {tot['unclear']}")
+if cna_bad:
+    print("\nInconsistent with the CNA's own ranges (review by hand):")
+    for p, v, cve in cna_bad:
+        print(f"- {p} {v} {cve}")
 if bad:
     print("\nInconsistent (review by hand):")
     for p, v, cve, d in bad:
         print(f"- {p} {v} {cve}: {d}")
 
+# only the description oracle gates: CNA-range disagreements are printed for review (some are ambiguous, for example a CVE
+# whose text names one exact version while NVD gives a range), they do not fail the run
 sys.exit(1 if strict and bad else 0)

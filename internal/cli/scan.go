@@ -24,6 +24,7 @@ import (
 
 type scanOptions struct {
 	deep                                                                bool
+	assumeUp                                                            bool
 	timing                                                              string
 	sshSudo                                                             bool
 	sshUser, sshKey, sshPassEnv, sshPassphraseEnv, sshLabel, knownHosts string
@@ -79,6 +80,7 @@ Targets are IPs, CIDRs or hostnames. Public addresses are refused unless
 	f.StringSliceVar(&o.deny, "deny", nil, "CIDR never to scan (repeatable)")
 	f.StringVar(&o.ports, "ports", "", "TCP ports to scan, e.g. 22,80,8000-8100 (default: template's list)")
 	f.IntVar(&o.nucleiWork, "nuclei-workers", 2, "concurrent nuclei processes")
+	f.BoolVar(&o.assumeUp, "assume-up", false, "skip host discovery and treat every target as alive, for hosts whose firewall drops pings (max 256 addresses)")
 	f.BoolVar(&o.deep, "deep", false, "run every allowed Nuclei template against every web/network service (finds more, much slower)")
 	f.StringVar(&o.timing, "timing", policy.TimingStandard, "scan pacing: "+strings.Join(policy.TimingNames(), ", ")+" (fast-lan is for private networks only)")
 	f.StringVar(&o.accuracy, "accuracy", app.AccuracyNormal, "report accuracy: normal (show unverified findings in their own section) or avoid-false-alarms (hide them)")
@@ -176,7 +178,7 @@ func runScan(ctx context.Context, out, errw io.Writer, o scanOptions, args []str
 		}
 		id, err = a.Create(ctx, app.Request{
 			Name: o.name, Template: o.template, Targets: raw, Ports: o.ports, Accuracy: o.accuracy,
-			Timing: o.timing, Deep: o.deep, AllowActive: o.allowActive, CheckDefaultCreds: o.defaultCred, Authorized: o.authorized, Sudo: o.useSudo,
+			Timing: o.timing, Deep: o.deep, AssumeUp: o.assumeUp, AllowActive: o.allowActive, CheckDefaultCreds: o.defaultCred, Authorized: o.authorized, Sudo: o.useSudo,
 			Workers: o.workers, NucleiWorkers: o.nucleiWork, Deny: o.deny, MaxHosts: o.maxHosts,
 		})
 		if err != nil {
@@ -258,6 +260,9 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 	fmt.Fprint(w, "\n\n")
 	for _, h := range report.NoPortData(bg, st, id) {
 		fmt.Fprintf(w, "  WARNING: %s answered but no port state was recorded; a firewall may be dropping every probe. This is NOT a clean result.\n\n", h)
+	}
+	if len(live) == 0 {
+		fmt.Fprint(w, "  No host answered discovery. A host whose firewall drops pings (default Windows) looks dead; if you know it is up,\n  scan it again with --assume-up to skip discovery and port-scan it directly.\n\n")
 	}
 
 	last := ""

@@ -150,3 +150,17 @@ func TestCustomPortsValidatedAndUsed(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepAssumeUpSkipsProbes(t *testing.T) {
+	args, err := SweepArgs([]string{"10.0.0.5"}, "/tmp/x.xml", Opts{AssumeUp: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !has(args, "-Pn") || !has(args, "-sn") || has(args, "-PE") || has(args, "-PS22,80,443,445,3389") {
+		t.Fatalf("assume-up must list targets as up without probes: %v", args)
+	}
+	normal, _ := SweepArgs([]string{"10.0.0.5"}, "/tmp/x.xml", Opts{})
+	if has(normal, "-Pn") || !has(normal, "-PE") {
+		t.Fatalf("default sweep must still probe: %v", normal)
+	}
+}

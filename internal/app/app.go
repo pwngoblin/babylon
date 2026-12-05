@@ -65,6 +65,9 @@ func (a *App) Close() error { return a.St.Close() }
 // NucleiDir is where the Nuclei templates checkout lives.
 func (a *App) NucleiDir() string { return filepath.Join(a.Home, "nuclei-templates") }
 
+// MaxAssumeUp caps the addresses of a scan that skips host discovery, so a mistyped range cannot port-scan thousands of dead addresses.
+const MaxAssumeUp = 256
+
 // Request describes a scan to create.
 type Request struct {
 	Name              string   `json:"name"`
@@ -79,7 +82,8 @@ type Request struct {
 	Workers           int      `json:"workers"`
 	NucleiWorkers     int      `json:"nuclei_workers"`
 	Deep              bool     `json:"deep"`
-	Timing            string   `json:"timing"` // standard (default), fast-lan, polite
+	AssumeUp          bool     `json:"assume_up"` // skip host discovery (hosts that drop pings); at most MaxAssumeUp addresses
+	Timing            string   `json:"timing"`    // standard (default), fast-lan, polite
 	Deny              []string `json:"deny"`
 	MaxHosts          uint64   `json:"max_hosts"`
 }
@@ -111,7 +115,7 @@ func (a *App) Create(ctx context.Context, req Request) (int64, error) {
 	if err := nmap.ValidPorts(req.Ports); err != nil {
 		return 0, err
 	}
-	flags := policy.Flags{AllowActive: req.AllowActive, CheckDefaultCreds: req.CheckDefaultCreds, Timing: req.Timing, Deep: req.Deep}
+	flags := policy.Flags{AllowActive: req.AllowActive, CheckDefaultCreds: req.CheckDefaultCreds, Timing: req.Timing, Deep: req.Deep, AssumeUp: req.AssumeUp}
 	res, err := policy.Resolve(req.Template, flags)
 	if err != nil {
 		return 0, err
@@ -149,6 +153,15 @@ func (a *App) Create(ctx context.Context, req Request) (int64, error) {
 		targets = append(targets, prefixString(t.Prefix))
 		if res.Timing.PrivateOnly && !(policy.IsPrivate(t.Prefix.Addr()) && policy.IsPrivate(lastAddr(t.Prefix))) {
 			return 0, fmt.Errorf("timing profile %q is only for private networks; %s is not private (use standard or polite)", res.Timing.Name, prefixString(t.Prefix))
+		}
+	}
+	if req.AssumeUp {
+		var n uint64
+		for _, t := range resolved {
+			n += uint64(1) << uint(t.Prefix.Addr().BitLen()-t.Prefix.Bits())
+			if n > MaxAssumeUp {
+				return 0, fmt.Errorf("--assume-up port-scans every address without checking it is alive, so it is limited to %d addresses; name the hosts you mean", MaxAssumeUp)
+			}
 		}
 	}
 	if req.Workers <= 0 {
