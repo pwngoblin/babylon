@@ -300,3 +300,12 @@ Three PRs, kept apart so they do not conflict. Architecture (#41, tracking #33):
 - **Reporting and notifications.** SARIF 2.1.0 export (validated against the OASIS schema), `.nessus` import and `scans diff --match cve` (a real 492-finding round trip: 492 persisting, 0 new, 0 resolved), email notifications (TLS required), GitHub issues (private repositories by default), `babylon config set-nvd-key`.
 - **`ssl-*` scripts (#71): closed, not built.** They cost about 31 s on one silent Redis port and nothing elsewhere (about 7% of the lab scan).
 - **NSE rescue (#69): closed.** It recovered smb-protocols 3 of 3 and redis-info 1 of 1 in local lab scans; ftp-anon never returns.
+
+## First scan of a real host, a Windows 10 gaming PC (2026-12-05)
+Unauthenticated scan of the owner's own Windows 10 PC (192.168.88.111), which drops pings (`--assume-up`, #121).
+- **Scan 96** (1,000-port `polite`): about 17 minutes, nmap exited 0 with `1 host up` but wrote no `<host>` element. Nothing found.
+- **Scan 97** (`--ports 135,139,445,3389,5985,7680`): 2.3 s, same signature, 0 open services. nmap finished in 0.17 s, so every connect failed at once rather than timing out.
+- **Scan 98**, same command a minute later: 26 s, 1 open service (7680/tcp, Windows Delivery Optimization), 0 findings, 30 service checks skipped. Direct nmap runs, including Babylon's exact flag set, found 7680 every time.
+- **Reading.** The failure is intermittent and not caused by the flags. The PC drops pings, so a missing ARP entry on the Mac is the likely cause; not proven. The firewall filters 135, 139, 445, 3389 and 5985, so an unauthenticated scan sees almost nothing: that is normal for a healthy PC, not a miss.
+- **Bug.** A live host with no `<host>` element was treated as a clean result. `fix/empty-portscan-warning` (#122) makes it a warning. An automatic retry is not built.
+- **Not done.** Windows credentialed audit (WinRM, #53) against a real machine: the transport has still never connected to one. `PROGRESS.md` is unchanged (no score is justified).
