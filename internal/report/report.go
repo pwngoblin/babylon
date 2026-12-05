@@ -15,6 +15,7 @@ import (
 	"babylon/internal/compliance"
 	"babylon/internal/group"
 	"babylon/internal/intel"
+	"babylon/internal/policy"
 	"babylon/internal/store"
 )
 
@@ -33,7 +34,9 @@ type Report struct {
 	// DataWarnings lists feeds that were stale or missing when the scan started: a stale feed looks exactly like
 	// "no vulnerabilities", so it is reported as loudly as a failed login.
 	DataWarnings []intel.Freshness `json:"data_warnings,omitempty"`
-	Triaged      []Triaged         `json:"triaged,omitempty"`
+	// NoPortData lists live hosts for which no port state was recorded (firewall dropped everything, or the port scan returned nothing).
+	NoPortData []string  `json:"no_port_data,omitempty"`
+	Triaged    []Triaged `json:"triaged,omitempty"`
 	// DataSources is the feed snapshot the scan started with (version, record count, fetch time), so a report can be
 	// explained months later. Per-release sub-feeds (apple:x.y, msrc:YYYY-Mon) are left out.
 	DataSources []store.FeedSnap `json:"data_sources,omitempty"`
@@ -212,6 +215,7 @@ func Build(ctx context.Context, st *store.Store, id int64, accuracy string) (*Re
 		}
 	}
 	r.DataWarnings = DataWarnings(ctx, st, id)
+	r.NoPortData = NoPortData(ctx, st, id)
 	r.DataSources = DataSources(ctx, st, id)
 	for _, sv := range svcs {
 		if sv.State != "open" {
@@ -336,6 +340,9 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	}
 	for _, d := range r.DataWarnings {
 		fmt.Fprintf(&b, "> **Data warning:** %s. An empty result is not proof of a clean host.\n\n", mdInline(d.Message))
+	}
+	for _, h := range r.NoPortData {
+		fmt.Fprintf(&b, "> **No port data for %s:** the host answered but no port state was recorded (a firewall can drop every probe). This is not a clean result.\n\n", mdInline(h))
 	}
 	b.WriteString("## Executive summary\n\n")
 	fmt.Fprintf(&b, "%d live hosts and %d open services were assessed. ", r.Summary.Hosts, r.Summary.Services)
@@ -610,6 +617,20 @@ func sourceLabel(f store.FeedSnap) string {
 		s += ", fetched " + f.FetchedAt[:10]
 	}
 	return s + ")"
+}
+
+// NoPortData lists hosts that were found alive but have no recorded port state, so "no findings" for them means
+// "nothing was observed", not "nothing is wrong". Host-discovery scans never scan ports and are exempt.
+func NoPortData(ctx context.Context, st *store.Store, id int64) []string {
+	sc, err := st.GetScan(ctx, id)
+	if err != nil || sc.Template == policy.TemplateHostDiscovery {
+		return nil
+	}
+	hosts, err := st.HostsWithoutServices(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return hosts
 }
 
 // DataWarnings evaluates the feed snapshot a scan took at start. Scans from before snapshots existed get no

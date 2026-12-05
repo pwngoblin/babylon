@@ -256,6 +256,9 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 		fmt.Fprintf(w, " (%d service checks skipped: see coverage)", n)
 	}
 	fmt.Fprint(w, "\n\n")
+	for _, h := range report.NoPortData(bg, st, id) {
+		fmt.Fprintf(w, "  WARNING: %s answered but no port state was recorded; a firewall may be dropping every probe. This is NOT a clean result.\n\n", h)
+	}
 
 	last := ""
 	for _, r := range rows {

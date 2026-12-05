@@ -208,6 +208,7 @@ details>div{padding:4px 14px 12px}pre{white-space:pre-wrap;word-break:break-word
 
 {{if .R.DataSources}}<div class="mut">Data sources at scan start: {{range $i, $d := .R.DataSources}}{{if $i}}; {{end}}{{sourceLabel $d}}{{end}}</div>{{end}}
 {{range .R.DataWarnings}}<div class="note"><b>Data warning:</b> {{.Message}}. An empty result is not proof of a clean host.</div>{{end}}
+{{range .R.NoPortData}}<div class="note"><b>No port data for {{.}}:</b> the host answered but no port state was recorded (a firewall can drop every probe). This is not a clean result.</div>{{end}}
 <h2>Executive summary</h2>
 <div>{{.R.Summary.Hosts}} host(s), {{.R.Summary.Services}} service(s). {{.R.Summary.Verified}} verified finding(s), {{.R.Summary.Possible}} possible, {{.R.Summary.Informational}} informational.</div>
 {{range .Notes}}<div class="note">{{.}}</div>{{end}}
