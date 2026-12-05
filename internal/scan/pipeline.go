@@ -99,7 +99,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 		opt.NucleiRate = res.Timing.NucleiRate // the profile sets the rate unless explicitly overridden
 	}
 	opt.defaults()
-	nopt := nmap.Opts{Timing: res.Timing, Privilege: opt.Privilege, MaxRatePPS: res.Template.MaxRatePPS, HostTimeout: opt.HostTimeout, Ports: opt.Ports}
+	nopt := nmap.Opts{Timing: res.Timing, Privilege: opt.Privilege, MaxRatePPS: res.Template.MaxRatePPS, HostTimeout: opt.HostTimeout, Ports: opt.Ports, AssumeUp: res.Flags.AssumeUp}
 
 	stages := []orchestrator.Stage{{
 		Name:  StageSweep,

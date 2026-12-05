@@ -14,8 +14,9 @@ const (
 type Flags struct {
 	AllowActive       bool   // probe-level native checks (Full template only)
 	CheckDefaultCreds bool   // Nuclei default-login templates
-	Deep              bool   `json:"deep,omitempty"`   // run every allowed Nuclei template, not just technology-matched ones (slow)
-	Timing            string `json:"timing,omitempty"` // standard (default), fast-lan, polite
+	Deep              bool   `json:"deep,omitempty"`      // run every allowed Nuclei template, not just technology-matched ones (slow)
+	Timing            string `json:"timing,omitempty"`    // standard (default), fast-lan, polite
+	AssumeUp          bool   `json:"assume_up,omitempty"` // skip host discovery: treat every target as alive (hosts whose firewall drops pings)
 }
 
 // Template is declarative scan intent. It contains no argv and no tool strings
