@@ -122,6 +122,9 @@ func (s *Store) DeleteScan(ctx context.Context, id int64) error {
 		if _, err := tx.Exec(`UPDATE finding SET first_seen_scan=NULL WHERE first_seen_scan=?`, id); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM scan_lease WHERE scan_id=?`, id); err != nil {
+			return err
+		}
 		r, err := tx.Exec(`DELETE FROM scan WHERE id=?`, id)
 		if err != nil {
 			return err

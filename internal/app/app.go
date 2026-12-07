@@ -8,6 +8,7 @@ import (
 	"babylon/internal/notify"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -30,8 +31,9 @@ const (
 
 // App owns the data directory and database.
 type App struct {
-	Home string
-	St   *store.Store
+	Home  string
+	owner string // identifies this process in scan leases
+	St    *store.Store
 	// AllowSudo lets scans use `sudo -n nmap` for raw-socket scans when the
 	// process is not root. It is decided by whoever starts the process, never
 	// by a (possibly remote) scan request.
@@ -57,7 +59,8 @@ func Open(home string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{Home: home, St: store.New(db)}, nil
+	host, _ := os.Hostname()
+	return &App{Home: home, St: store.New(db), owner: fmt.Sprintf("pid %d on %s", os.Getpid(), host)}, nil
 }
 
 func (a *App) Close() error { return a.St.Close() }
@@ -204,6 +207,27 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 	if err != nil {
 		return out, err
 	}
+	// One process runs a scan at a time; the lease also lets the web UI see scans started from the CLI.
+	if err := a.St.TouchLease(ctx, id, a.owner, time.Now()); err != nil {
+		if errors.Is(err, store.ErrLeaseHeld) {
+			return out, fmt.Errorf("scan %d is already running in another process (%s); wait for it or stop it first: %w", id, a.St.LeaseOwner(ctx, id, time.Now()), store.ErrLeaseHeld)
+		}
+		return out, err
+	}
+	hbCtx, stopBeat := context.WithCancel(context.WithoutCancel(ctx))
+	go func() {
+		t := time.NewTicker(store.LeaseTTL / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-hbCtx.Done():
+				return
+			case now := <-t.C:
+				_ = a.St.TouchLease(hbCtx, id, a.owner, now)
+			}
+		}
+	}()
+	defer func() { stopBeat(); a.St.ReleaseLease(context.WithoutCancel(ctx), id, a.owner) }()
 	var po persisted
 	if err := json.Unmarshal(sc.Options, &po); err != nil {
 		return out, fmt.Errorf("scan %d has unreadable options: %w", id, err)

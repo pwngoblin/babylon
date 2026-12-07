@@ -50,9 +50,12 @@ func runServe(ctx context.Context, out interface{ Write([]byte) (int, error) }, 
 	defer a.Close()
 	a.AllowSudo = allowSudo
 
-	// Scans left "running" by a previous process can no longer be running.
+	// Scans left "running" by a previous process can no longer be running, unless a live lease says another process owns them.
 	if ids, err := a.St.RunningScanIDs(ctx); err == nil {
 		for _, id := range ids {
+			if a.St.LeaseOwner(ctx, id, time.Now()) != "" {
+				continue // another process (a CLI scan) is still running it
+			}
 			_ = a.St.SetScanStatus(ctx, id, store.ScanCancelled)
 		}
 	}
