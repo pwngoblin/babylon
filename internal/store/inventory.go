@@ -153,6 +153,27 @@ type ServiceRow struct {
 }
 
 // ListServices returns open services recorded in a scan, ordered by host then port.
+// HostsWithoutServices lists live hosts that have no service row at all (open, closed or filtered) in the scan.
+func (s *Store) HostsWithoutServices(ctx context.Context, scanID int64) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.address FROM host_observation o JOIN asset a ON a.id=o.asset_id
+		WHERE o.scan_id=? AND o.state='up'
+		AND NOT EXISTS (SELECT 1 FROM service v WHERE v.scan_id=o.scan_id AND v.asset_id=o.asset_id)
+		ORDER BY a.id`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) ListServices(ctx context.Context, scanID int64) ([]ServiceRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT a.address, COALESCE(a.os_name,''), v.port, v.proto, v.state,
 		COALESCE(v.name,''), COALESCE(v.product,''), COALESCE(v.version,''), COALESCE(t.weak_json,'[]')

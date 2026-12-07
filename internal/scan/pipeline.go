@@ -116,7 +116,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 			Class:     ClassNmap,
 			DependsOn: []string{StageSweep},
 			Plan:      planPortscan(st, opt.ScanChunk),
-			Handle: handleNmap(st, opt.ScanTimeout, "scan.xml", func(job store.Job, xml string) ([]string, error) {
+			Handle: handleNmap(st, opt.ScanTimeout, portscanXML, func(job store.Job, xml string) ([]string, error) {
 				return nmap.ScanArgs(res, job.Targets, xml, nopt)
 			}, nopt, res.Template.NSE),
 		})
@@ -237,6 +237,15 @@ func parsePrefixes(in []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+const portscanXML = "scan.xml"
+
+// retryInstantEmpty, instantEmptyLimit and instantEmptyPause are variables so a test can shorten them.
+var (
+	retryInstantEmpty = true
+	instantEmptyLimit = 3 * time.Second
+	instantEmptyPause = 2 * time.Second
+)
+
 // handleNmap returns a handler that runs Nmap for a job and ingests its XML.
 // Partial XML from a killed scan is still ingested before the failure is
 // reported, so retries only add to what was learned.
@@ -247,27 +256,47 @@ func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build fu
 			return orchestrator.Permanent(errors.New("job has no raw output directory"))
 		}
 		xmlPath := filepath.Join(dir, xmlName)
-		_ = os.Remove(xmlPath) // never ingest a stale file from a previous attempt
 
-		args, err := build(job, xmlPath)
-		if err != nil {
-			return orchestrator.Permanent(err)
-		}
-		tool, argv := nmap.Command(nopt, args)
-		_, runErr := runner.Run(ctx, runner.Spec{
-			Tool: tool, Args: argv, Timeout: timeout,
-			StdoutFile: filepath.Join(dir, "nmap.stdout"), MaxStdout: 256 << 20,
-		})
-		if errors.Is(runErr, berr.ErrToolMissing) {
-			return orchestrator.Permanent(runErr)
-		}
-		if runErr != nil && nopt.Privilege == nmap.PrivSudo && sudoNeedsPassword(runErr) {
-			return orchestrator.Permanent(fmt.Errorf("sudo requires a password; run `sudo -v` first or configure passwordless sudo for nmap: %w", runErr))
-		}
+		var found bool
+		var ingestErr error
+		for attempt := 0; ; attempt++ {
+			_ = os.Remove(xmlPath) // never ingest a stale file from a previous attempt
 
-		found, ingestErr := ingestXML(ctx, st, job.ScanID, xmlPath)
-		if runErr != nil {
-			return runErr
+			args, err := build(job, xmlPath)
+			if err != nil {
+				return orchestrator.Permanent(err)
+			}
+			tool, argv := nmap.Command(nopt, args)
+			started := time.Now()
+			_, runErr := runner.Run(ctx, runner.Spec{
+				Tool: tool, Args: argv, Timeout: timeout,
+				StdoutFile: filepath.Join(dir, "nmap.stdout"), MaxStdout: 256 << 20,
+			})
+			if errors.Is(runErr, berr.ErrToolMissing) {
+				return orchestrator.Permanent(runErr)
+			}
+			if runErr != nil && nopt.Privilege == nmap.PrivSudo && sudoNeedsPassword(runErr) {
+				return orchestrator.Permanent(fmt.Errorf("sudo requires a password; run `sudo -v` first or configure passwordless sudo for nmap: %w", runErr))
+			}
+
+			var hosts int
+			found, hosts, ingestErr = ingestXML(ctx, st, job.ScanID, xmlPath)
+			if runErr != nil {
+				return runErr
+			}
+			// A port scan that "succeeds" in well under a second without reporting any host did not time out
+			// against a firewall; every connect failed at once (seen on a real host whose ARP entry was missing).
+			// Try once more before the empty result is recorded. A genuinely filtered host takes far longer than
+			// this, so it is not slowed down.
+			if retryInstantEmpty && xmlName == portscanXML && attempt == 0 && found && ingestErr == nil && hosts == 0 && time.Since(started) < instantEmptyLimit {
+				select {
+				case <-time.After(instantEmptyPause):
+					continue
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			break
 		}
 		if !found {
 			return errors.New("nmap finished but wrote no XML output")
@@ -286,17 +315,17 @@ func sudoNeedsPassword(err error) bool {
 
 // ingestXML parses and stores a result file. found is false when the file does
 // not exist.
-func ingestXML(ctx context.Context, st *store.Store, scanID int64, path string) (found bool, err error) {
+func ingestXML(ctx context.Context, st *store.Store, scanID int64, path string) (found bool, hosts int, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return false, nil
+			return false, 0, nil
 		}
-		return false, err
+		return false, 0, err
 	}
 	defer f.Close()
-	_, err = nmap.Parse(f, func(h model.Host) error { return st.IngestHost(ctx, scanID, h) })
-	return true, err
+	_, err = nmap.Parse(f, func(h model.Host) error { hosts++; return st.IngestHost(ctx, scanID, h) })
+	return true, hosts, err
 }
 
 // rescueScripts re-runs, once, the service scripts whose output is missing for a service that is open (see
