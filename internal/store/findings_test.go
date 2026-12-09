@@ -206,7 +206,7 @@ func TestConfidenceFollowsTheLatestScan(t *testing.T) {
 		t.Fatalf("a later, less certain scan must lower the finding: %+v", r)
 	}
 	rec(b, model.ConfTentative, "low", "cpematch", "version") // a retry in the same scan never lowers
-	rec(b, model.ConfFirm, "medium", "pack", "version")      // another engine in the same scan raises
+	rec(b, model.ConfFirm, "medium", "pack", "version")       // another engine in the same scan raises
 	if r := get(b); r.Confidence != model.ConfFirm || r.Severity != "medium" {
 		t.Fatalf("within a scan reports merge upwards: %+v", r)
 	}
