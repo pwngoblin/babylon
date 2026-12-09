@@ -382,3 +382,54 @@ func TestOpenStartNVDRangeTakesTheCNAsLowerBound(t *testing.T) {
 		t.Error("the input rows must not be modified")
 	}
 }
+
+// CVE-2020-8022: a SUSE packaging bug NVD bounds by SUSE package versions. Upstream Tomcat 8.5.50 falls inside
+// "< 9.0.35-3.39.1" but is not what the CVE is about: tentative, with a caveat.
+func TestDistributionPackageBoundMakesTheHitTentative(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	if err := st.UpsertCVEs(ctx, []store.CVERecord{
+		{ID: "CVE-2020-8022", Description: "Incorrect Default Permissions in the packaging of tomcat on SUSE Linux Enterprise Server 15", CVSS: fl(7.8), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "tomcat", EndExcl: "9.0.35-3.39.1"}}},
+		{ID: "CVE-2020-1938", Description: "Ghostcat: AJP file read", CVSS: fl(9.8), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "tomcat", StartIncl: "8.5.0", EndExcl: "8.5.51"}}},
+		// A vendor whose own scheme has a dash, no distribution named: untouched.
+		{ID: "CVE-2020-0001", Description: "Tomcat issue before 8.5.60-1", CVSS: fl(5), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "tomcat", EndExcl: "8.5.60-1"}}},
+		// Both a distribution row and an upstream row include the version: the upstream one wins.
+		{ID: "CVE-2020-0002", Description: "Tomcat issue, also fixed in the Debian package 8.5.54-1", CVSS: fl(5), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "tomcat", EndExcl: "8.5.54-1"}, {Vendor: "apache", Product: "tomcat", StartIncl: "8.5.0", EndExcl: "8.5.54"}}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	svc := Service{Port: 8080, Product: "tomcat", Version: "8.5.50", OS: "Microsoft Windows Server 2019", CPEs: []string{"cpe:2.3:a:apache:tomcat:8.5.50:*:*:*:*:*:*:*"}}
+	hits, _, err := Match(ctx, st, svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Hit{}
+	for _, h := range hits {
+		by[h.CVE] = h
+	}
+	if d := by["CVE-2020-8022"]; d.Basis != "distro-package" || d.Confidence != "tentative" || !strings.Contains(d.Caveat, "9.0.35-3.39.1") {
+		t.Fatalf("SUSE package bound: %+v", d)
+	}
+	for _, id := range []string{"CVE-2020-1938", "CVE-2020-0001", "CVE-2020-0002"} {
+		if h := by[id]; h.CVE == "" || h.Basis != "" || h.Confidence == "tentative" {
+			t.Errorf("%s must stay an ordinary hit: %+v", id, h)
+		}
+	}
+	for v, want := range map[string]string{"8.5.50": "9.0.35-3.39.1", "8.5.50-1": "", "2022-04-29": ""} {
+		if got := distroBound(v, store.CPEMatch{EndExcl: "9.0.35-3.39.1"}, "on SUSE"); got != want {
+			t.Errorf("%s: %q", v, got)
+		}
+	}
+	if distroBound("1.0", store.CPEMatch{EndExcl: "2022-04-29"}, "Debian") != "" {
+		t.Error("a date bound is not a package version")
+	}
+}
