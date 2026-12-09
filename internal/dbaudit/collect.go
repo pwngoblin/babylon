@@ -56,6 +56,8 @@ func Collect(ctx context.Context, engine, host string, port int, c Creds) (*Fact
 		f, err = collectPG(ctx, host, port, c)
 	case MySQL:
 		f, err = collectMySQL(ctx, host, port, c)
+	case MongoDB:
+		f, err = collectMongo(ctx, host, port, c)
 	default:
 		return nil, fmt.Errorf("unsupported database engine %q", engine)
 	}
