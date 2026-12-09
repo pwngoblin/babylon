@@ -46,6 +46,7 @@ expected:
   - {id: smtp-no-starttls, port: 12525, title: "does not support STARTTLS", min_confidence: confirmed}
   - {id: pop3-no-tls, port: 12110, title: "POP3 server cannot encrypt", min_confidence: confirmed}
   - {id: imap-no-tls, port: 12143, title: "IMAP server cannot encrypt", min_confidence: confirmed}
+  - {id: tomcat-8550-cve, port: 18084, cve: CVE-2020-1938, min_confidence: tentative, needs: nuclei, note: "Nmap names Tomcat without a version; Nuclei reads 8.5.50 in its scan phase and the cpematch-web stage matches it (Ghostcat: 8.5.0 to <8.5.51)"}
   - {id: tomcat-ajp-open, port: 8009, title: "AJP connector answers", min_confidence: firm, note: "Tomcat 8.5.50 with the AJP connector on all interfaces (the Ghostcat precondition)"}
   - {id: dns-recursion-open, port: 53, title: "recursive queries", min_confidence: tentative, needs: root, note: "the NSE dns-recursion script runs only on UDP/53, so it needs a privileged scan"}
   - {id: redis-noauth, port: 16379, title: "redis", family: Misconfiguration, min_confidence: confirmed}

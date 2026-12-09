@@ -3,10 +3,13 @@ package scan
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"babylon/internal/model"
+	"babylon/internal/orchestrator"
+	"babylon/internal/policy"
 	"babylon/internal/store"
 )
 
@@ -189,6 +192,56 @@ func TestKEVWatchFlagsProductWithoutVersion(t *testing.T) {
 	for _, r := range func() []store.FindingRow { x, _ := st2.ListFindings(ctx, id2, ""); return x }() {
 		if r.Family == "Known exploited product" {
 			t.Errorf("versioned service must not get a watch finding: %+v", r)
+		}
+	}
+}
+
+// Tomcat on the lab: Nuclei's scan phase (after the main CPE stage) learns 8.5.50. The web stage must match it.
+func TestWebVersionLearnedAfterCPEStageIsMatched(t *testing.T) {
+	st, id := cpeStore(t)
+	ctx := context.Background()
+	ingest(t, st, id, "10.0.0.5", "", model.Port{Number: 8080, Proto: "tcp", State: "open", Service: model.Service{Name: "http"}})
+	all, _ := st.OpenServices(ctx, id)
+	if err := matchHost(ctx, st, id, "10.0.0.5", all); err != nil { // main stage: nothing known yet
+		t.Fatal(err)
+	}
+	if rows, _ := st.ListFindings(ctx, id, ""); len(rows) != 0 {
+		t.Fatalf("%+v", rows)
+	}
+	aid, _ := st.AssetID(ctx, "10.0.0.5")
+	if err := st.MergeKBList(ctx, id, aid, webCPEKey("10.0.0.5:8080"), []string{"cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*"}, "nuclei"); err != nil {
+		t.Fatal(err)
+	}
+	stage := cpeMatchWebStage(st)
+	jobs, err := stage.Plan(ctx, store.Scan{ID: id})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("%v %v", jobs, err)
+	}
+	if err := stage.Handle(ctx, store.Job{ScanID: id, Targets: jobs[0].Targets}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := st.ListFindings(ctx, id, ""); len(rows) != 2 {
+		t.Fatalf("the late web version must be matched: %+v", rows)
+	}
+}
+
+func TestWebStageRunsAfterTheNucleiScan(t *testing.T) {
+	db, _ := store.Open(":memory:")
+	st := store.New(db)
+	defer st.Close()
+	res, _ := policy.Resolve(policy.TemplateFullUnauth, policy.Flags{})
+	var web *orchestrator.Stage
+	for _, s := range Stages(res, st, Options{NucleiDir: t.TempDir()}) {
+		if s.Name == StageCPEMatchWeb {
+			web = &s
+		}
+	}
+	if web == nil || !slices.Contains(web.DependsOn, StageNucleiScan) || !slices.Contains(web.DependsOn, StageCPEMatch) {
+		t.Fatalf("%+v", web)
+	}
+	for _, s := range Stages(res, st, Options{}) { // no Nuclei: no extra stage
+		if s.Name == StageCPEMatchWeb {
+			t.Fatal("web stage without Nuclei")
 		}
 	}
 }

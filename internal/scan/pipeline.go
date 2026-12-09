@@ -151,6 +151,9 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 			deps = append(deps, StageNucleiDetect) // web versions found by detection feed the matcher
 		}
 		stages = append(stages, cpeMatchStage(st, deps...))
+		if res.Template.Nuclei && opt.NucleiDir != "" {
+			stages = append(stages, cpeMatchWebStage(st)) // versions Nuclei learns in its scan phase
+		}
 	}
 	if res.Native.Enabled && res.Template.Ports != "" {
 		var udpDeps []string
