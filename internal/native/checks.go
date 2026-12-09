@@ -27,7 +27,7 @@ func Available(max policy.Safety) []Check {
 func Builtin() []Check {
 	base := []Check{
 		sshWeakAlgorithms, redisUnauth, ftpAnonymous, smbSigning, smbv1, memcachedOpen, mongodbOpen,
-		x11Open, nfsExports, dnsRecursion, snmpPublic, vncNoAuth, telnetService, httpTrace, tlsWeakness,
+		x11Open, nfsExports, dnsRecursion, snmpPublic, vncNoAuth, telnetService, httpTrace, tlsWeakness, deviceType,
 	}
 	base = append(base, windowsChecks()...)
 	base = append(base, smbChecks()...)

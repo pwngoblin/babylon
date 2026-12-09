@@ -35,6 +35,7 @@ Or use the CLI:
 ./babylon scan 10.0.0.5 --timing fast-lan     # quicker, for local networks
 ./babylon scan 10.0.0.5 --deep                # run every safe check (finds more, much slower)
 ./babylon scan 10.0.0.5 --assume-up           # host drops pings (default Windows firewall): skip discovery, port-scan it directly (max 256 addresses)
+./babylon scan 10.0.0.0/24 -t full_unauth --allow-active --scan-fragile-devices   # also probe hosts identified as printers or OT/ICS (skipped by default, like Nessus)
 ./babylon serve                               # web UI (open the link it prints)
 ./babylon scans list                          # past scans
 ./babylon scans export 3 --format html -o report.html    # also: md, json, csv, pdf

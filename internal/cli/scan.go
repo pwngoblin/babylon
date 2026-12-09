@@ -24,7 +24,7 @@ import (
 
 type scanOptions struct {
 	deep                                                                bool
-	assumeUp                                                            bool
+	scanFragile, assumeUp                                               bool
 	timing                                                              string
 	sshSudo                                                             bool
 	sshUser, sshKey, sshPassEnv, sshPassphraseEnv, sshLabel, knownHosts string
@@ -80,6 +80,7 @@ Targets are IPs, CIDRs or hostnames. Public addresses are refused unless
 	f.StringSliceVar(&o.deny, "deny", nil, "CIDR never to scan (repeatable)")
 	f.StringVar(&o.ports, "ports", "", "TCP ports to scan, e.g. 22,80,8000-8100 (default: template's list)")
 	f.IntVar(&o.nucleiWork, "nuclei-workers", 2, "concurrent nuclei processes")
+	f.BoolVar(&o.scanFragile, "scan-fragile-devices", false, "also send active probes and Nuclei templates to hosts identified as printers or OT/ICS devices (Nessus: scan network printers / OT devices); hosts marked fragile are never probed")
 	f.BoolVar(&o.assumeUp, "assume-up", false, "skip host discovery and treat every target as alive, for hosts whose firewall drops pings (max 256 addresses)")
 	f.BoolVar(&o.deep, "deep", false, "run every allowed Nuclei template against every web/network service (finds more, much slower)")
 	f.StringVar(&o.timing, "timing", policy.TimingStandard, "scan pacing: "+strings.Join(policy.TimingNames(), ", ")+" (fast-lan is for private networks only)")
@@ -178,7 +179,7 @@ func runScan(ctx context.Context, out, errw io.Writer, o scanOptions, args []str
 		}
 		id, err = a.Create(ctx, app.Request{
 			Name: o.name, Template: o.template, Targets: raw, Ports: o.ports, Accuracy: o.accuracy,
-			Timing: o.timing, Deep: o.deep, AssumeUp: o.assumeUp, AllowActive: o.allowActive, CheckDefaultCreds: o.defaultCred, Authorized: o.authorized, Sudo: o.useSudo,
+			Timing: o.timing, Deep: o.deep, AssumeUp: o.assumeUp, ScanFragile: o.scanFragile, AllowActive: o.allowActive, CheckDefaultCreds: o.defaultCred, Authorized: o.authorized, Sudo: o.useSudo,
 			Workers: o.workers, NucleiWorkers: o.nucleiWork, Deny: o.deny, MaxHosts: o.maxHosts,
 		})
 		if err != nil {
