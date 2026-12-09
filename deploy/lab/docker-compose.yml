@@ -66,6 +66,21 @@ services:
     image: rabbitmq:3.8
     ports: ["127.0.0.1:4369:4369", "127.0.0.1:5672:5672"]
 
+  amqp-anon:             # RabbitMQ 4 Docker image: ANONYMOUS maps to guest, and the image lets guest in from anywhere
+    image: rabbitmq:4.1-alpine
+    ports: ["127.0.0.1:12672:5672"]
+
+  cassandra-open:        # Cassandra's default AllowAllAuthenticator: CQL sessions without credentials
+    image: cassandra:5.0
+    environment: {MAX_HEAP_SIZE: 512M, HEAP_NEWSIZE: 128M}
+    ports: ["127.0.0.1:9042:9042"]
+    healthcheck:         # the port opens long before CQL is served; `lab up --wait` waits for this
+      test: ["CMD", "cqlsh", "-e", "describe keyspaces"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
   openldap-anon:         # LDAP accepting anonymous binds
     image: osixia/openldap:1.5.0
     command: ["--copy-service"]
