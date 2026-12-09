@@ -1,0 +1,25 @@
+# Babylon fleet inventory. No secrets here: passwords are named by environment variable.
+#   babylon fleet check docs/examples/fleet.yaml
+#   babylon fleet scan  docs/examples/fleet.yaml --yes            # one scan per group
+#   babylon fleet scan  docs/examples/fleet.yaml --yes --group windows-desktops
+version: 1
+groups:
+  - name: linux-servers
+    targets: [10.0.0.0/28, web1.lab]
+    ssh: {user: audit, password_env: LINUX_AUDIT_PW, sudo: true, trust_new_hosts: true}
+  - name: mac-laptops
+    targets: [10.0.1.20, 10.0.1.21]
+    ssh: {user: audit, key: ~/.ssh/babylon_audit}
+  - name: windows-desktops
+    targets: [192.168.88.111]
+    assume_up: true          # the Windows firewall drops pings
+    timing: polite
+    fragile: true            # a gaming PC: no active probes
+    criticality: low
+    winrm: {user: scanner, password_env: WIN_AUDIT_PW, insecure_tls: true}
+  - name: databases
+    targets: [10.0.0.20]
+    criticality: critical
+    db: {user: auditor, password_env: DB_AUDIT_PW}
+  - name: dmz-edge
+    targets: [203.0.113.0/30]   # no credentials: network scan only
