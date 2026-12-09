@@ -357,6 +357,7 @@ func protoChecks() []Check {
 		udpProbe("tftp-open", "TFTP server reachable", tftpRun),
 		udpProbe("ntp-mode6", "NTP answers mode 6 control queries", ntpRun),
 		udpProbe("ipmi-cipher-zero", "IPMI 2.0 cipher suites", ipmiRun),
+		udpProbe("ike-aggressive-psk", "IKEv1 aggressive mode with pre-shared key", ikeRun),
 		tcpCheck("epmd-exposed", "Erlang port mapper exposed", []int{4369}, epmdRun),
 		tcpMulti("dns-zone-transfer", "DNS server allows zone transfers (AXFR)", []int{53}, axfrRun),
 	}

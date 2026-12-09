@@ -133,3 +133,8 @@ services:
   dns-open:              # dnsmasq answering any query: dns-recursion
     build: {context: dns}
     ports: ["127.0.0.1:53:53/tcp", "127.0.0.1:53:53/udp"]
+
+  ike-aggressive:        # strongSwan IKEv1 responder with aggressive mode + PSK allowed (charon must be told to)
+    build: {context: ike}
+    cap_add: [NET_ADMIN]   # charon's kernel interface needs it to start; no tunnel is ever set up
+    ports: ["127.0.0.1:500:500/udp"]
