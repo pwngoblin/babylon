@@ -132,4 +132,8 @@ services:
 
   dns-open:              # dnsmasq answering any query: dns-recursion
     build: {context: dns}
-    ports: ["127.0.0.1:53:53/tcp", "127.0.0.1:53:53/udp"]
+    ports: ["127.0.0.1:53:53/udp"]   # TCP/53 belongs to dns-axfr
+
+  dns-axfr:              # authoritative dnsmasq that allows zone transfers to anyone: dns-zone-transfer
+    build: {context: dns-axfr}
+    ports: ["127.0.0.1:53:53/tcp"]
