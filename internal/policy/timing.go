@@ -25,6 +25,9 @@ type Timing struct {
 	NucleiRate    int           // requests per second
 	PrivateOnly   bool          // only valid when every target is private/loopback
 	HostTimeout   time.Duration // nmap --host-timeout: gives up on one host so it cannot stall a chunk
+	// ProbeFirewalled runs a short port probe before the full scan; hosts that drop every probe get the full scan
+	// without the profile's inter-probe delay (issue #126). Only worth it where that delay is large.
+	ProbeFirewalled bool
 }
 
 var timings = map[string]Timing{
@@ -34,7 +37,8 @@ var timings = map[string]Timing{
 	TimingFastLAN: {Name: TimingFastLAN, NmapT: 4, MaxRetries: 1, MaxRTT: "400ms", InitRTT: "100ms", ScriptTimeout: "15s",
 		RateFactor: 200, NucleiRate: 300, PrivateOnly: true, HostTimeout: 8 * time.Minute},
 	// For fragile appliances and WAN links.
-	TimingPolite: {Name: TimingPolite, NmapT: 2, MaxRetries: 3, ScriptTimeout: "120s", RateFactor: 40, NucleiRate: 25, HostTimeout: 45 * time.Minute},
+	TimingPolite: {Name: TimingPolite, NmapT: 2, MaxRetries: 3, ScriptTimeout: "120s", RateFactor: 40, NucleiRate: 25, HostTimeout: 45 * time.Minute,
+		ProbeFirewalled: true},
 }
 
 // TimingNames lists the valid profiles.
