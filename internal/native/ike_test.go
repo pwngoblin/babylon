@@ -3,6 +3,7 @@ package native
 import (
 	"encoding/binary"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -48,10 +49,13 @@ func groupOf(req []byte) uint16 {
 }
 
 func TestIKEAggressivePSK(t *testing.T) {
+	var mu sync.Mutex
 	var groups []uint16
 	port := serveUDP(t, func(req []byte) []byte {
 		g := groupOf(req)
+		mu.Lock()
 		groups = append(groups, g)
+		mu.Unlock()
 		if req[18] != ikeExchAggressive || binary.BigEndian.Uint32(req[24:]) != uint32(len(req)) {
 			t.Errorf("malformed request")
 		}
@@ -62,6 +66,8 @@ func TestIKEAggressivePSK(t *testing.T) {
 		!strings.Contains(got[0].Evidence, "refused first: group 2 (notify 14)") || got[0].CVEs[0] != "CVE-2002-1623" {
 		t.Fatalf("%+v", got)
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(groups) != 2 || groups[0] != 2 || groups[1] != 14 {
 		t.Errorf("groups tried: %v", groups)
 	}
