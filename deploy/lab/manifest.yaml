@@ -17,7 +17,7 @@ scan:
   targets: [127.0.0.1]
   timing: fast-lan
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,12672"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -61,7 +61,7 @@ expected:
   - {id: mqtt-anonymous, port: 1883, title: "MQTT broker accepts anonymous", min_confidence: confirmed, needs: allow-active}
   - {id: zookeeper-open, port: 2181, title: "ZooKeeper accessible", min_confidence: confirmed, needs: allow-active}
   - {id: epmd-exposed, port: 4369, title: "EPMD", min_confidence: confirmed, needs: allow-active}
-  - {id: amqp-anonymous, port: 12672, title: "AMQP Broker Allows Anonymous Login", min_confidence: confirmed, needs: allow-active}
+  - {id: amqp-anonymous, port: 5672, title: "AMQP Broker Allows Anonymous Login", min_confidence: confirmed, needs: allow-active}
   - {id: cassandra-unauth, port: 9042, title: "Cassandra Unauthenticated Access", min_confidence: confirmed, needs: allow-active}
   - {id: ldap-anonymous-bind, port: 389, title: "LDAP server accepts anonymous", min_confidence: confirmed, needs: allow-active}
   - {id: consul-open, port: 8500, title: "consul", min_confidence: confirmed, needs: allow-active}
@@ -75,4 +75,3 @@ forbidden:
   - {id: nginx-cves-on-apache, port: 18081, product: "nginx", reason: "CVE matching must not cross products"}
   - {id: mongodb-9753-open-range, port: 27017, cve: CVE-2026-9753, reason: "NVD gave this CVE a range with no lower bound (< 7.0.35); the CNA range is 7.0.0 to 7.0.35, so MongoDB 4.4.30 is not affected"}
   - {id: openldap-readable, port: 389, title: "directory readable without authentication", reason: "osixia/openldap denies anonymous reads by default"}
-  - {id: amqp-anonymous-on-3.8, port: 5672, title: "AMQP Broker Allows Anonymous Login", reason: "RabbitMQ 3.8 does not offer the ANONYMOUS mechanism"}

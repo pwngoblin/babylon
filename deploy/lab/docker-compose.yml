@@ -64,11 +64,16 @@ services:
 
   rabbitmq-epmd:         # Erlang port mapper (EPMD) listed to anyone
     image: rabbitmq:3.8
-    ports: ["127.0.0.1:4369:4369", "127.0.0.1:5672:5672"]
+    ports: ["127.0.0.1:4369:4369"]
 
   amqp-anon:             # RabbitMQ 4 Docker image: ANONYMOUS maps to guest, and the image lets guest in from anywhere
     image: rabbitmq:4.1-alpine
-    ports: ["127.0.0.1:12672:5672"]
+    ports: ["127.0.0.1:5672:5672"]   # Nmap sends its AMQP probe only to 5672; elsewhere it reports "unknown"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
 
   cassandra-open:        # Cassandra's default AllowAllAuthenticator: CQL sessions without credentials
     image: cassandra:5.0
