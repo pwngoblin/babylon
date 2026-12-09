@@ -174,3 +174,50 @@ func TestPackageFindingTextFollowsTheScanThatSawIt(t *testing.T) {
 		t.Errorf("snapshots = %d, want 2 (audit finding in scans b and c only)", n)
 	}
 }
+
+// #136: confidence and severity follow the latest scan that saw the finding. A later scan whose engines are less
+// certain (a matcher fix, a vendor range) lowers them; within one scan, reports still only merge upwards.
+func TestConfidenceFollowsTheLatestScan(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "basic", []string{"x"}, map[string]any{})
+	b, _ := s.CreateScan(ctx, "b", "basic", []string{"x"}, map[string]any{})
+	cve := []string{"CVE-2026-56449"}
+	fp := correlate.Fingerprint("10.0.0.5", 80, "tcp", cve, "")
+	rec := func(scan int64, conf, sev, engine, det string) {
+		t.Helper()
+		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Port: 80, Proto: "tcp",
+			Title: "CVE-2026-56449: Apache httpd 2.4.49", Severity: sev, CVEs: cve, Confidence: conf, Detection: det,
+			Engine: engine, EngineRef: engine}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(scan int64) FindingRow {
+		t.Helper()
+		rows, _ := s.ListFindings(ctx, scan, "")
+		if len(rows) != 1 {
+			t.Fatalf("rows=%+v", rows)
+		}
+		return rows[0]
+	}
+	rec(a, model.ConfFirm, "high", "cpematch", "version")
+	rec(b, model.ConfTentative, "medium", "cpematch", "version") // the fixed matcher is less sure
+	if r := get(b); r.Confidence != model.ConfTentative || r.Severity != "medium" {
+		t.Fatalf("a later, less certain scan must lower the finding: %+v", r)
+	}
+	rec(b, model.ConfTentative, "low", "cpematch", "version") // a retry in the same scan never lowers
+	rec(b, model.ConfFirm, "medium", "pack", "version")      // another engine in the same scan raises
+	if r := get(b); r.Confidence != model.ConfFirm || r.Severity != "medium" {
+		t.Fatalf("within a scan reports merge upwards: %+v", r)
+	}
+	// Corroboration still needs both kinds of evidence in the same scan.
+	c, _ := s.CreateScan(ctx, "c", "basic", []string{"x"}, map[string]any{})
+	rec(c, model.ConfFirm, "high", "nuclei", "behaviour")
+	if r := get(c); r.Confidence != model.ConfFirm {
+		t.Fatalf("a version match from an earlier scan must not confirm this one: %+v", r)
+	}
+	rec(c, model.ConfFirm, "high", "cpematch", "version")
+	if r := get(c); r.Confidence != model.ConfConfirmed {
+		t.Fatalf("version and behaviour in one scan confirm: %+v", r)
+	}
+}
