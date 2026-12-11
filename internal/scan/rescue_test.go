@@ -4,12 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"babylon/internal/policy"
 	"babylon/internal/store"
+
+	"babylon/internal/testutil/faketool"
 )
 
 const scanNoScript = `<?xml version="1.0"?><nmaprun><host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/><ports>
@@ -36,30 +37,12 @@ func fakeNmapWithRescue(t *testing.T, rescueWorks bool) (logPath string) {
 	if !rescueWorks {
 		rescueFile = "rescue-empty.xml"
 	}
-	script := `#!/bin/sh
-echo "$@" >> "` + logPath + `"
-out=""; sweep=0; rescue=0; prev=""
-for a in "$@"; do
-  [ "$a" = "-sn" ] && sweep=1
-  [ "$prev" = "--script" ] && [ "$a" = "redis-info" ] && rescue=1
-  prev="$a"
-done
-while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
-if [ $sweep = 1 ]; then cp "` + sweep + `" "$out"
-elif [ $rescue = 1 ]; then cp "` + filepath.Join(dir, rescueFile) + `" "$out"
-else cp "` + filepath.Join(dir, "scan.xml") + `" "$out"; fi
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{Log: logPath, Sweep: sweep, Scan: filepath.Join(dir, "scan.xml"),
+		RescueIs: "redis-info", Rescue: filepath.Join(dir, rescueFile)})
 	return logPath
 }
 
 func TestMissingScriptOutputIsRetriedOnceAndRecovered(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; see docs/known-issues.md")
-	}
 	log := fakeNmapWithRescue(t, true)
 	st, id, res := setup(t, policy.TemplateBasic)
 	sum := run(t, st, id, res)
@@ -105,9 +88,6 @@ func TestMissingScriptOutputIsRetriedOnceAndRecovered(t *testing.T) {
 }
 
 func TestRescueThatFindsNothingIsReportedAndDoesNotFailTheScan(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; see docs/known-issues.md")
-	}
 	fakeNmapWithRescue(t, false)
 	st, id, res := setup(t, policy.TemplateBasic)
 	if sum := run(t, st, id, res); sum.Status != store.ScanCompleted {
@@ -135,9 +115,6 @@ func readFile(t *testing.T, p string) string {
 // only "3.X - 4.X", so CVE-2017-7494 could not be matched. The rescue pass recovers smb-os-discovery, and Samba's own
 // version from it must reach the stored service (the one correction the rescue makes to the first identification).
 func TestRescuedSMBOSDiscoveryPinsTheSambaVersion(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; see docs/known-issues.md")
-	}
 	dir := t.TempDir()
 	sweep, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
 	first := `<?xml version="1.0"?><nmaprun><host><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/><ports>
@@ -149,22 +126,8 @@ func TestRescuedSMBOSDiscoveryPinsTheSambaVersion(t *testing.T) {
 <runstats><finished time="1" exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>`
 	os.WriteFile(filepath.Join(dir, "scan.xml"), []byte(first), 0o600)
 	os.WriteFile(filepath.Join(dir, "rescue.xml"), []byte(rescue), 0o600)
-	script := `#!/bin/sh
-out=""; sweep=0; rescue=0
-for a in "$@"; do
-  [ "$a" = "-sn" ] && sweep=1
-  case "$a" in *smb-os-discovery*) [ "$prevs" = "--script" ] && rescue=1 ;; esac
-  prevs="$a"
-done
-while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
-if [ $sweep = 1 ]; then cp "` + sweep + `" "$out"
-elif [ $rescue = 1 ]; then cp "` + filepath.Join(dir, "rescue.xml") + `" "$out"
-else cp "` + filepath.Join(dir, "scan.xml") + `" "$out"; fi
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{Sweep: sweep, Scan: filepath.Join(dir, "scan.xml"),
+		RescueIf: "smb-os-discovery", Rescue: filepath.Join(dir, "rescue.xml")})
 	st, id, res := setup(t, policy.TemplateBasic)
 	if sum := run(t, st, id, res); sum.Status != store.ScanCompleted {
 		t.Fatalf("sum=%+v", sum)

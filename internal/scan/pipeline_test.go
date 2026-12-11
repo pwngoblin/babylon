@@ -4,8 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,29 +12,23 @@ import (
 	"babylon/internal/orchestrator"
 	"babylon/internal/policy"
 	"babylon/internal/store"
+
+	"babylon/internal/testutil/faketool"
 )
 
 // fakeNmap installs a stand-in `nmap` on PATH that records its argv and writes
 // a fixture to the -oX path. mode "ok" copies the fixture, "fail" exits 1.
 func fakeNmap(t *testing.T, scanFixture, mode string) (logPath string) {
 	t.Helper()
-	dir := t.TempDir()
-	logPath = filepath.Join(dir, "calls.log")
+	logPath = filepath.Join(t.TempDir(), "calls.log")
 	scanFx, _ := filepath.Abs(scanFixture)
 	sweepFx, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
 	// Like the real tool: a -sn sweep yields hosts only; a scan yields ports.
-	script := `#!/bin/sh
-echo "$@" >> "` + logPath + `"
-out=""; sweep=0
-for a in "$@"; do [ "$a" = "-sn" ] && sweep=1; done
-while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
-if [ "` + mode + `" = "fail" ]; then echo "nmap exploded" >&2; exit 1; fi
-if [ $sweep = 1 ]; then cp "` + sweepFx + `" "$out"; else cp "` + scanFx + `" "$out"; fi
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	spec := faketool.Spec{Log: logPath, Sweep: sweepFx, Scan: scanFx}
+	if mode == "fail" {
+		spec.Fail = "nmap exploded"
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", spec)
 	return logPath
 }
 
@@ -75,9 +67,6 @@ func run(t *testing.T, st *store.Store, id int64, res *policy.Resolved) orchestr
 }
 
 func TestSweepThenPortscanEndToEnd(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	log := fakeNmap(t, "../../testdata/nmap/tls.xml", "ok")
 	st, id, res := setup(t, policy.TemplateBasic)
 
@@ -104,9 +93,6 @@ func TestSweepThenPortscanEndToEnd(t *testing.T) {
 }
 
 func TestHostDiscoveryTemplateHasNoPortscan(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	fakeNmap(t, "../../testdata/nmap/tls.xml", "ok")
 	st, id, res := setup(t, policy.TemplateHostDiscovery)
 	sum := run(t, st, id, res)
@@ -122,9 +108,6 @@ func TestHostDiscoveryTemplateHasNoPortscan(t *testing.T) {
 }
 
 func TestNmapFailureRetriesThenPartial(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	log := fakeNmap(t, "../../testdata/nmap/tls.xml", "fail")
 	st, id, res := setup(t, policy.TemplateBasic)
 	sum := run(t, st, id, res)
@@ -167,25 +150,10 @@ func TestMissingNmapIsPermanent(t *testing.T) {
 // instant failure seen on a real host); later port scans copy the fixture. A -sn sweep always reports 10.0.0.5 up.
 func fakeNmapEmptyScans(t *testing.T, empty int) (logPath string) {
 	t.Helper()
-	dir := t.TempDir()
-	logPath = filepath.Join(dir, "calls.log")
+	logPath = filepath.Join(t.TempDir(), "calls.log")
 	scanFx, _ := filepath.Abs("../../testdata/nmap/tls.xml")
 	sweepFx, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
-	script := `#!/bin/sh
-echo "$@" >> "` + logPath + `"
-out=""; sweep=0
-for a in "$@"; do [ "$a" = "-sn" ] && sweep=1; done
-while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
-if [ $sweep = 1 ]; then cp "` + sweepFx + `" "$out"; exit 0; fi
-n=$(grep -vc -e '^-sn' "` + logPath + `")
-if [ "$n" -le ` + strconv.Itoa(empty) + ` ]; then
-  echo '<?xml version="1.0"?><nmaprun scanner="nmap"><runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>' > "$out"
-else cp "` + scanFx + `" "$out"; fi
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{Log: logPath, Sweep: sweepFx, Scan: scanFx, EmptyFirst: empty})
 	return logPath
 }
 
@@ -209,9 +177,6 @@ func portscanCalls(t *testing.T, log string) int {
 }
 
 func TestInstantEmptyPortscanIsRetriedOnce(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	shortenInstantRetry(t)
 	log := fakeNmapEmptyScans(t, 1)
 	st, id, res := setup(t, policy.TemplateBasic)
@@ -225,9 +190,6 @@ func TestInstantEmptyPortscanIsRetriedOnce(t *testing.T) {
 }
 
 func TestPersistentEmptyPortscanIsRetriedOnlyOnce(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	shortenInstantRetry(t)
 	log := fakeNmapEmptyScans(t, 99)
 	st, id, res := setup(t, policy.TemplateBasic)
@@ -238,9 +200,6 @@ func TestPersistentEmptyPortscanIsRetriedOnlyOnce(t *testing.T) {
 }
 
 func TestSlowEmptyPortscanIsNotRetried(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	shortenInstantRetry(t)
 	instantEmptyLimit = time.Nanosecond // every run counts as slow: a filtered host that took its time
 	log := fakeNmapEmptyScans(t, 99)

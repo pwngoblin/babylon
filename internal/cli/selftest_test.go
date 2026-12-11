@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"babylon/internal/testutil/faketool"
 )
 
 func fakeTemplates(t *testing.T) string {
@@ -21,15 +23,18 @@ func fakeTemplates(t *testing.T) string {
 	return dir
 }
 
-func fakeNucleiBin(t *testing.T, body string) {
+// fakeNucleiBin installs a nuclei that hangs (sleep 30) or exits at once.
+func fakeNucleiBin(t *testing.T, hang bool) {
 	t.Helper()
-	bin := t.TempDir()
-	_ = os.WriteFile(filepath.Join(bin, "nuclei"), []byte("#!/bin/sh\n"+body+"\n"), 0o755)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	spec := faketool.Spec{}
+	if hang {
+		spec.SleepSec = 30
+	}
+	faketool.Install(t, "nuclei", spec)
 }
 
 func TestNucleiSelfTestDetectsAHungNuclei(t *testing.T) {
-	fakeNucleiBin(t, "exec sleep 30")
+	fakeNucleiBin(t, true)
 	start := time.Now()
 	detail, ok, ran := nucleiSelfTest(context.Background(), fakeTemplates(t), 2*time.Second)
 	if ok || !ran || !strings.Contains(detail, "did not complete") {
@@ -41,17 +46,14 @@ func TestNucleiSelfTestDetectsAHungNuclei(t *testing.T) {
 }
 
 func TestNucleiSelfTestPassesForAHealthyNuclei(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
-	fakeNucleiBin(t, "exit 0")
+	fakeNucleiBin(t, false)
 	if detail, ok, ran := nucleiSelfTest(context.Background(), fakeTemplates(t), 5*time.Second); !ok || !ran {
 		t.Fatalf("%q", detail)
 	}
 }
 
 func TestNucleiSelfTestIsSkippedWithoutTemplates(t *testing.T) {
-	fakeNucleiBin(t, "exit 0")
+	fakeNucleiBin(t, false)
 	if detail, ok, ran := nucleiSelfTest(context.Background(), t.TempDir(), time.Second); !ok || ran || !strings.Contains(detail, "update-feeds") {
 		t.Fatalf("%q ok=%v ran=%v", detail, ok, ran)
 	}

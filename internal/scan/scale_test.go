@@ -12,6 +12,8 @@ import (
 
 	"babylon/internal/policy"
 	"babylon/internal/store"
+
+	"babylon/internal/testutil/faketool"
 )
 
 // fakeScaleNmap puts an `nmap` on PATH that answers for whatever IPv4 addresses it is given: a -sn sweep reports them
@@ -19,46 +21,16 @@ import (
 // size without a network.
 func fakeScaleNmap(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
-	script := `#!/bin/sh
-out=""; sweep=0; targets=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -oX) out="$2"; shift ;;
-    -sn) sweep=1 ;;
-    [0-9]*.[0-9]*.[0-9]*.[0-9]*) targets="$targets $1" ;;
-  esac
-  shift
-done
-{
-echo '<?xml version="1.0"?><nmaprun scanner="nmap">'
-for ip in $targets; do
-  if [ $sweep = 1 ]; then
-    echo "<host><status state=\"up\" reason=\"echo-reply\"/><address addr=\"$ip\" addrtype=\"ipv4\"/></host>"
-  else
-    echo "<host><status state=\"up\" reason=\"syn-ack\"/><address addr=\"$ip\" addrtype=\"ipv4\"/><ports>"
-    echo '<port protocol="tcp" portid="22"><state state="open"/><service name="ssh" product="OpenSSH" version="8.4p1"/></port>'
-    echo '<port protocol="tcp" portid="80"><state state="open"/><service name="http" product="nginx" version="1.18.0"/></port>'
-    echo '<port protocol="tcp" portid="443"><state state="open"/><service name="https" product="nginx" version="1.18.0"/></port>'
-    echo '</ports></host>'
-  fi
-done
-echo '<runstats><finished time="1" exit="success"/></runstats></nmaprun>'
-} > "$out"
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{GenerateFor: true})
 }
 
 // TestScaleEnginePipeline runs the real orchestrator and nmap stages over many hosts with a fake nmap, and logs wall
 // time, peak heap and database size. It answers: what breaks first when a scan is large (job table, writer batching,
 // memory)? Sizes: BABYLON_SCALE_ENGINE_HOSTS (comma-free single number) overrides the default 500; the plan's target is
-// 5000. Skipped with -short and on Windows (shell fake).
+// 5000. Skipped with -short.
 func TestScaleEnginePipeline(t *testing.T) {
-	if testing.Short() || runtime.GOOS == "windows" {
-		t.Skip("scale test (not -short, not Windows)")
+	if testing.Short() {
+		t.Skip("scale test (not -short)")
 	}
 	hosts := 500
 	if v, err := strconv.Atoi(os.Getenv("BABYLON_SCALE_ENGINE_HOSTS")); err == nil && v > 0 {

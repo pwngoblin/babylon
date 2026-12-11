@@ -2,7 +2,6 @@ package scan
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -15,9 +14,6 @@ import (
 
 // A host identified as a printer gets the read-only Device Type finding, but no active probe, unless the scan opts in.
 func TestIdentifiedPrinterIsNotProbed(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	fakeNmap(t, "../../testdata/nmap/printer.xml", "ok")
 	st, id, _ := setup(t, policy.TemplateFullUnauth)
 	res, err := policy.Resolve(policy.TemplateFullUnauth, policy.Flags{AllowActive: true})
