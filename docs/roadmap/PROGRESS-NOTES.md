@@ -20,7 +20,7 @@ and commit PROGRESS.md and README.md together. Also mention the change (old to n
 | Verified across a matrix of real hosts in real use | 95-100 |
 
 Rules:
-- Never raise a score without a result in STATUS-LOG.md (or STATUS.md) that justifies it. "It compiles" or "tests pass against my own
+- Never raise a score without a result in STATUS-LOG.md, an entry in status-log/ (or STATUS.md) that justifies it. "It compiles" or "tests pass against my own
   mock" does not clear the 50 ceiling.
 - Lower a score when something regresses or a claim turns out unverified (for example a flaky gate, a failed real-host run).
 - Weights are fixed at 100 total. Changing a weight, adding or removing an area is a decision for the user; propose it,
