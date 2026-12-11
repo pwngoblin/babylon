@@ -165,7 +165,8 @@ func ipv4(a string) bool {
 
 func nuclei(s Spec, args []string) error {
 	tpl := after(args, "-t")
-	list, _ := os.ReadFile(tpl)
+	raw, _ := os.ReadFile(tpl)
+	list := []byte(filepath.ToSlash(string(raw))) // template paths use \ on Windows
 	if s.LogDir != "" {
 		n := os.Getpid()
 		if err := copyFile(tpl, filepath.Join(s.LogDir, fmt.Sprintf("templates-%d.txt", n))); err != nil {

@@ -98,7 +98,7 @@ func TestNucleiTwoPhaseServiceAwarePipeline(t *testing.T) {
 	}
 	var detectIdx = -1
 	for i, tl := range detTemplates {
-		if len(tl) == 1 && strings.HasSuffix(tl[0], "http/detect/nginx-version.yaml") {
+		if len(tl) == 1 && strings.HasSuffix(filepath.ToSlash(tl[0]), "http/detect/nginx-version.yaml") {
 			detectIdx = i
 		}
 	}
