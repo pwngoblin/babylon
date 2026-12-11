@@ -173,6 +173,14 @@ services:
     platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated
     ports: ["127.0.0.1:18084:8080", "127.0.0.1:8009:8009"]
 
+  systemd-host:          # Ubuntu 22.04 booted with systemd: the service-enablement rules (LNX-SVC-*) need a real unit list
+    build: {context: systemd}
+    privileged: true     # systemd as PID 1 needs it; local lab only
+    cgroup: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    tmpfs: ["/run", "/run/lock"]
+    ports: ["127.0.0.1:12361:22"]
+
   mail-plain:            # Postfix + Dovecot with no TLS and VRFY enabled: BBL-TCP-0002/0008/0009/0010
     build: {context: mail}
     ports: ["127.0.0.1:12525:25", "127.0.0.1:12110:110", "127.0.0.1:12143:143"]

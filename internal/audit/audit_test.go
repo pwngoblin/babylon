@@ -213,7 +213,7 @@ func TestAllowlistIsReadOnly(t *testing.T) {
 	// Every command segment must start with a known read-only binary.
 	safe := map[string]bool{"cat": true, "uname": true, "dpkg-query": true, "rpm": true, "apk": true, "sw_vers": true,
 		"brew": true, "sshd": true, "/usr/sbin/sshd": true, "ufw": true, "firewall-cmd": true, "iptables": true,
-		"nft": true, "ss": true, "netstat": true, "stat": true, "sysctl": true, "systemctl": true,
+		"nft": true, "ss": true, "netstat": true, "stat": true, "sysctl": true, "systemctl": true, "grep": true,
 		"csrutil": true, "spctl": true, "fdesetup": true, "defaults": true, "/usr/libexec/ApplicationFirewall/socketfilterfw": true}
 	for _, c := range AllowedCommands() {
 		if c == cmdDocker {
@@ -499,5 +499,15 @@ func TestParseBrewChecksTheHighestInstalledVersion(t *testing.T) {
 		if want[p.Name] != p.Version {
 			t.Errorf("%s: %s, want %s (the highest kept version, not the last column)", p.Name, p.Version, want[p.Name])
 		}
+	}
+}
+
+func TestSysctlIsReadFromProcSysWithoutTheTool(t *testing.T) {
+	if !strings.HasPrefix(cmdSysctlHarden, "grep -H . /proc/sys/") || strings.Contains(cmdSysctlHarden, " -r") {
+		t.Fatalf("command: %s", cmdSysctlHarden)
+	}
+	got := ParseSysctl(ProcSysAsSysctl("/proc/sys/fs/protected_hardlinks:1\n/proc/sys/net/ipv4/conf/all/rp_filter:2\nnoise\n/etc/passwd:root\n"))
+	if got["fs.protected_hardlinks"] != "1" || got["net.ipv4.conf.all.rp_filter"] != "2" || len(got) != 2 {
+		t.Fatalf("parsed: %v", got)
 	}
 }

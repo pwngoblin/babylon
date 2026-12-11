@@ -1,0 +1,475 @@
+# Built-in Linux hardening rules, part 2 (#91): services enabled at boot, mount options, PAM. Original wording;
+# not derived from CIS or DISA text or numbering. Rules state the COMPLIANT condition. Facts come from the fixed
+# collector commands (systemctl list-unit-files, /proc/mounts, the PAM stack files); nothing here runs on a host.
+schema: 1
+rules:
+  - id: LNX-SVC-001
+    title: "mDNS/DNS-SD (Avahi) is enabled"
+    severity: low
+    synopsis: "Avahi advertises the host and its services on the local link and answers multicast queries; servers rarely need zero-configuration discovery."
+    remediation: "Disable it unless the host needs it: systemctl disable --now avahi-daemon.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "avahi-daemon.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["avahi-daemon.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-002
+    title: "The CUPS print service is enabled"
+    severity: low
+    synopsis: "A print server listens for IPP and parses documents from the network; most servers never print."
+    remediation: "Disable it unless the host needs it: systemctl disable --now cups.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "cups.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["cups.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-003
+    title: "rpcbind (the ONC RPC port mapper) is enabled"
+    severity: medium
+    synopsis: "rpcbind exposes which RPC services run and has been used for traffic amplification; it is only needed for NFSv3 and NIS."
+    remediation: "Disable it unless the host needs it: systemctl disable --now rpcbind.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-5"]
+    kind: config
+    source: unit
+    key: "rpcbind.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["rpcbind.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-004
+    title: "rpcbind is socket-activated"
+    severity: medium
+    synopsis: "The rpcbind socket starts the port mapper on the first request, so disabling the service alone does not stop it."
+    remediation: "Disable it unless the host needs it: systemctl disable --now rpcbind.socket (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "rpcbind.socket"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["rpcbind.socket"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-005
+    title: "An NFS server is enabled"
+    severity: medium
+    synopsis: "NFS exports file systems over the network with host-based trust; any export that is not needed is exposure."
+    remediation: "Disable it unless the host needs it: systemctl disable --now nfs-server.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:AC-3"]
+    kind: config
+    source: unit
+    key: "nfs-server.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["nfs-server.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-006
+    title: "A Samba file server is enabled"
+    severity: low
+    synopsis: "An SMB server shares files with Windows clients; on a host that is not a file server it is unneeded exposure."
+    remediation: "Disable it unless the host needs it: systemctl disable --now smbd.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "smbd.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["smbd.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-007
+    title: "Samba NetBIOS name service is enabled"
+    severity: low
+    synopsis: "nmbd answers NetBIOS name queries and browse requests, a legacy protocol that leaks host and domain names."
+    remediation: "Disable it unless the host needs it: systemctl disable --now nmbd.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "nmbd.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["nmbd.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-008
+    title: "An SNMP agent is enabled"
+    severity: medium
+    synopsis: "SNMP agents often run with default communities and disclose interfaces, routes, processes and installed software."
+    remediation: "Disable it unless the host needs it: systemctl disable --now snmpd.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:IA-5"]
+    kind: config
+    source: unit
+    key: "snmpd.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["snmpd.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-009
+    title: "An LDAP directory server is enabled"
+    severity: low
+    synopsis: "An LDAP server holds identity data; on a host that is not a directory server it is unneeded exposure."
+    remediation: "Disable it unless the host needs it: systemctl disable --now slapd.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "slapd.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["slapd.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-010
+    title: "An IMAP/POP3 server is enabled"
+    severity: low
+    synopsis: "A mail-access server accepts logins from the network; on a host that does not serve mail it is unneeded exposure."
+    remediation: "Disable it unless the host needs it: systemctl disable --now dovecot.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "dovecot.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["dovecot.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-011
+    title: "An HTTP proxy (Squid) is enabled"
+    severity: low
+    synopsis: "An unneeded proxy can be misused to reach internal networks or to hide the origin of traffic."
+    remediation: "Disable it unless the host needs it: systemctl disable --now squid.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-7"]
+    kind: config
+    source: unit
+    key: "squid.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["squid.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-012
+    title: "An rsync daemon is enabled"
+    severity: medium
+    synopsis: "The rsync daemon serves modules over an unencrypted protocol, often without authentication."
+    remediation: "Disable it unless the host needs it: systemctl disable --now rsync.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-8"]
+    kind: config
+    source: unit
+    key: "rsync.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["rsync.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-013
+    title: "The automounter is enabled"
+    severity: low
+    synopsis: "autofs mounts removable and network file systems on access, which lets media or shares appear without an administrator."
+    remediation: "Disable it unless the host needs it: systemctl disable --now autofs.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:MP-7"]
+    kind: config
+    source: unit
+    key: "autofs.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["autofs.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-014
+    title: "Bluetooth is enabled"
+    severity: low
+    synopsis: "The Bluetooth stack accepts pairing and connections over radio; servers rarely have a use for it."
+    remediation: "Disable it unless the host needs it: systemctl disable --now bluetooth.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:AC-18"]
+    kind: config
+    source: unit
+    key: "bluetooth.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["bluetooth.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-015
+    title: "A DHCP server is enabled"
+    severity: low
+    synopsis: "A DHCP server on the wrong network hands out addresses and gateways to every client that asks."
+    remediation: "Disable it unless the host needs it: systemctl disable --now isc-dhcp-server.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "isc-dhcp-server.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["isc-dhcp-server.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-016
+    title: "A DNS server (named) is enabled"
+    severity: low
+    synopsis: "A DNS server that is not meant to serve names can answer recursive queries for anyone or leak zone data."
+    remediation: "Disable it unless the host needs it: systemctl disable --now named.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "named.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["named.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-017
+    title: "A DNS server (bind9) is enabled"
+    severity: low
+    synopsis: "A DNS server that is not meant to serve names can answer recursive queries for anyone or leak zone data."
+    remediation: "Disable it unless the host needs it: systemctl disable --now bind9.service (and remove the package if unused)."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "bind9.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["bind9.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-018
+    title: "The systemd debug shell is enabled"
+    severity: high
+    synopsis: "debug-shell starts a root shell on tty9 without a password at boot; it is meant only for diagnosing boot problems."
+    remediation: "Disable it unless the host needs it: systemctl disable --now debug-shell.service (and remove the package if unused)."
+    controls: ["NIST-800-53:AC-3", "NIST-800-53:CM-7"]
+    kind: config
+    source: unit
+    key: "debug-shell.service"
+    op: ne
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: []}}
+      - {name: weak, expect: fail, facts: {units: ["debug-shell.service"]}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-019
+    title: "The Linux audit daemon is not enabled"
+    severity: low
+    synopsis: "Without auditd the kernel's audit events (logins, privilege use, changes to security files) are not recorded."
+    remediation: "Install auditd (apt install auditd, dnf install audit) and enable it: systemctl enable --now auditd.service."
+    controls: ["NIST-800-53:AU-2", "NIST-800-53:AU-12"]
+    kind: config
+    source: unit
+    key: "auditd.service"
+    op: eq
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: ["auditd.service"]}}
+      - {name: weak, expect: fail, facts: {units: []}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SVC-020
+    title: "AppArmor is not enabled at boot"
+    severity: low
+    synopsis: "AppArmor confines programs that have a profile; when its service is not enabled, profiles are not loaded at boot."
+    remediation: "Enable it: systemctl enable --now apparmor.service (and keep the profiles of exposed services in enforce mode)."
+    controls: ["NIST-800-53:AC-3", "NIST-800-53:AC-6", "NIST-800-53:SC-39"]
+    os: ["ubuntu", "debian"]
+    kind: config
+    source: unit
+    key: "apparmor.service"
+    op: eq
+    value: "enabled"
+    tests:
+      - {name: compliant, expect: pass, facts: {units: ["apparmor.service"], os: ubuntu}}
+      - {name: weak, expect: fail, facts: {units: [], os: ubuntu}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-001
+    title: "Device files can be created on /dev/shm"
+    severity: low
+    synopsis: "Shared memory is world-writable; nodev stops device files placed there from giving access to raw devices."
+    remediation: "Add nodev to the options of /dev/shm in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,nodev /dev/shm."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:AC-3"]
+    kind: config
+    source: mount
+    key: "/dev/shm"
+    op: contains
+    value: "nodev"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/dev/shm": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/dev/shm": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-002
+    title: "Set-user-ID programs can run from /dev/shm"
+    severity: medium
+    synopsis: "A world-writable mount without nosuid lets set-user-ID files placed there run with their owner's rights."
+    remediation: "Add nosuid to the options of /dev/shm in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,nosuid /dev/shm."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:AC-6"]
+    kind: config
+    source: mount
+    key: "/dev/shm"
+    op: contains
+    value: "nosuid"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/dev/shm": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/dev/shm": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-003
+    title: "Programs can be executed from /dev/shm"
+    severity: low
+    synopsis: "noexec on world-writable shared memory stops a common place for dropped payloads from running directly."
+    remediation: "Add noexec to the options of /dev/shm in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,noexec /dev/shm."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:CM-7"]
+    kind: config
+    source: mount
+    key: "/dev/shm"
+    op: contains
+    value: "noexec"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/dev/shm": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/dev/shm": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-004
+    title: "Programs can be executed from /tmp"
+    severity: low
+    synopsis: "noexec on /tmp stops files dropped there from running directly; some installers need it relaxed temporarily."
+    remediation: "Add noexec to the options of /tmp in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,noexec /tmp."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:CM-7"]
+    kind: config
+    source: mount
+    key: "/tmp"
+    op: contains
+    value: "noexec"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/tmp": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/tmp": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-005
+    title: "Device files can be created on /var/tmp"
+    severity: low
+    synopsis: "/var/tmp is world-writable; nodev stops device files placed there from giving access to raw devices."
+    remediation: "Add nodev to the options of /var/tmp in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,nodev /var/tmp."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:AC-3"]
+    kind: config
+    source: mount
+    key: "/var/tmp"
+    op: contains
+    value: "nodev"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/var/tmp": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/var/tmp": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-006
+    title: "Set-user-ID programs can run from /var/tmp"
+    severity: medium
+    synopsis: "A world-writable mount without nosuid lets set-user-ID files placed there run with their owner's rights."
+    remediation: "Add nosuid to the options of /var/tmp in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,nosuid /var/tmp."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:AC-6"]
+    kind: config
+    source: mount
+    key: "/var/tmp"
+    op: contains
+    value: "nosuid"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/var/tmp": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/var/tmp": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-MNT-007
+    title: "Device files can be created in home directories"
+    severity: low
+    synopsis: "Users own their home directories; nodev stops device files created there from giving access to raw devices."
+    remediation: "Add nodev to the options of /home in /etc/fstab (or the systemd mount unit) and remount it: mount -o remount,nodev /home."
+    controls: ["NIST-800-53:CM-6", "NIST-800-53:AC-3"]
+    kind: config
+    source: mount
+    key: "/home"
+    op: contains
+    value: "nodev"
+    tests:
+      - {name: compliant, expect: pass, facts: {mounts: {"/home": "rw,nosuid,nodev,noexec,relatime"}}}
+      - {name: weak, expect: fail, facts: {mounts: {"/home": "rw,relatime"}}}
+      - {name: not a separate mount, expect: unknown, facts: {mounts: {/: "rw,relatime"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PAM-001
+    title: "Accounts are not locked after repeated failed logins"
+    severity: medium
+    synopsis: "Without pam_faillock in the login stack, passwords can be guessed without limit (only slowed by delays). Hosts using the older pam_tally2 should move to faillock."
+    remediation: "Add pam_faillock to the auth stack (Debian/Ubuntu: a faillock profile with pam-auth-update; RHEL: authselect enable-feature with-faillock) and set deny and unlock_time in /etc/security/faillock.conf."
+    controls: ["NIST-800-53:AC-7"]
+    kind: config
+    source: pam
+    key: "pam_faillock.so"
+    op: present
+    tests:
+      - {name: compliant, expect: pass, facts: {pam: {pam_faillock.so: "preauth"}}}
+      - {name: weak, expect: fail, facts: {pam: {pam_unix.so: ""}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PAM-002
+    title: "PAM accepts empty passwords (nullok)"
+    severity: medium
+    synopsis: "With nullok on pam_unix, an account whose password field is empty can log in without a password."
+    remediation: "Remove nullok from the pam_unix lines of the auth and password stacks (Debian/Ubuntu: /etc/pam.d/common-auth and common-password; RHEL: authselect), and lock accounts with empty passwords."
+    controls: ["NIST-800-53:IA-5", "NIST-800-53:IA-2"]
+    kind: config
+    source: pam
+    key: "pam_unix.so"
+    op: not_contains
+    value: "nullok"
+    tests:
+      - {name: compliant, expect: pass, facts: {pam: {pam_unix.so: "obscure yescrypt"}}}
+      - {name: weak, expect: fail, facts: {pam: {pam_unix.so: "nullok"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PAM-003
+    title: "Password quality rules are not enforced by PAM"
+    severity: low
+    synopsis: "pwquality.conf only takes effect when pam_pwquality is in the password stack; otherwise any new password is accepted."
+    remediation: "Install libpam-pwquality (Debian/Ubuntu) or libpwquality (RHEL) so pam_pwquality is added to the password stack, then set its rules in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pam
+    key: "pam_pwquality.so"
+    op: present
+    tests:
+      - {name: compliant, expect: pass, facts: {pam: {pam_pwquality.so: "retry=3"}}}
+      - {name: weak, expect: fail, facts: {pam: {pam_unix.so: ""}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PAM-004
+    title: "Users can reuse recent passwords"
+    severity: info
+    synopsis: "Without pam_pwhistory a user forced to change a password can switch straight back to a previous one."
+    remediation: "Add pam_pwhistory to the password stack with remember=5 (or more) and use_authtok."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pam
+    key: "pam_pwhistory.so"
+    op: present
+    tests:
+      - {name: compliant, expect: pass, facts: {pam: {pam_pwhistory.so: "remember=5 use_authtok"}}}
+      - {name: weak, expect: fail, facts: {pam: {pam_unix.so: ""}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}

@@ -2,6 +2,7 @@ package audit
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,13 +19,20 @@ const (
 	cmdPasswd    = `cat /etc/passwd 2>/dev/null`
 	cmdPwQuality = `cat /etc/security/pwquality.conf 2>/dev/null`
 	cmdMounts    = `cat /proc/mounts 2>/dev/null`
+	// cmdPAM reads the PAM stacks for logins and password changes (Debian/Ubuntu common-*, RHEL system-/password-auth).
+	cmdPAM       = `cat /etc/pam.d/common-auth /etc/pam.d/common-password /etc/pam.d/system-auth /etc/pam.d/password-auth 2>/dev/null`
 	cmdUnits     = `systemctl list-unit-files --state=enabled --no-legend --no-pager 2>/dev/null`
 	cmdSysctlNet = `sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.accept_source_route net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.randomize_va_space fs.suid_dumpable 2>/dev/null`
-	cmdStat2     = `stat -c '%a %U %G %n' /etc/group /etc/gshadow /etc/crontab 2>/dev/null`
+	// cmdSysctlHarden reads kernel and network settings straight from /proc/sys, so it also works where the sysctl tool
+	// is not installed (slim Debian images have no procps, and the sysctl commands above print nothing there). It covers
+	// the keys the built-in hardening rules (builtin/*.yaml) check and those above. A fixed file list; grep -H prints
+	// "path:value" for each file that exists, and a key missing on this kernel leaves its rule "unknown".
+	cmdSysctlHarden = `grep -H . /proc/sys/kernel/yama/ptrace_scope /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks /proc/sys/fs/protected_fifos /proc/sys/fs/protected_regular /proc/sys/kernel/unprivileged_bpf_disabled /proc/sys/net/core/bpf_jit_harden /proc/sys/kernel/perf_event_paranoid /proc/sys/kernel/sysrq /proc/sys/dev/tty/ldisc_autoload /proc/sys/net/ipv4/conf/default/accept_redirects /proc/sys/net/ipv4/conf/all/secure_redirects /proc/sys/net/ipv4/conf/default/secure_redirects /proc/sys/net/ipv4/conf/default/send_redirects /proc/sys/net/ipv4/conf/default/accept_source_route /proc/sys/net/ipv4/conf/all/log_martians /proc/sys/net/ipv4/icmp_echo_ignore_broadcasts /proc/sys/net/ipv4/icmp_ignore_bogus_error_responses /proc/sys/net/ipv6/conf/all/accept_ra /proc/sys/net/ipv6/conf/all/accept_redirects /proc/sys/net/ipv6/conf/default/accept_redirects /proc/sys/net/ipv6/conf/all/accept_source_route /proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv4/conf/all/accept_redirects /proc/sys/net/ipv4/conf/all/send_redirects /proc/sys/net/ipv4/conf/all/accept_source_route /proc/sys/net/ipv4/conf/all/rp_filter /proc/sys/net/ipv4/tcp_syncookies /proc/sys/net/ipv4/ip_forward /proc/sys/kernel/randomize_va_space /proc/sys/fs/suid_dumpable /proc/sys/kernel/dmesg_restrict /proc/sys/kernel/kptr_restrict 2>/dev/null`
+	cmdStat2        = `stat -c '%a %U %G %n' /etc/group /etc/gshadow /etc/crontab 2>/dev/null`
 )
 
 func init() {
-	allow(cmdLoginDefs, cmdPasswd, cmdPwQuality, cmdMounts, cmdUnits, cmdSysctlNet, cmdStat2)
+	allow(cmdLoginDefs, cmdPasswd, cmdPwQuality, cmdPAM, cmdMounts, cmdUnits, cmdSysctlNet, cmdSysctlHarden, cmdStat2)
 	Rules = append(Rules, baselineRules...)
 }
 
@@ -33,6 +41,7 @@ type Baseline struct {
 	LoginDefs map[string]string // nil when /etc/login.defs was unreadable
 	Accounts  []Account         // nil when /etc/passwd was unreadable
 	PwQuality map[string]string
+	PAM       map[string]string // PAM module -> arguments, from the login and password stacks; nil when unreadable
 	Mounts    []Mount
 	Units     map[string]bool // enabled systemd unit files; nil without systemd
 }
@@ -64,9 +73,12 @@ func collectBaseline(f *Facts, run func(string) string) {
 	if out := run(cmdPwQuality); out != "" {
 		b.PwQuality = ParseKeyValues(out)
 	}
+	if out := run(cmdPAM); strings.TrimSpace(out) != "" {
+		b.PAM = ParsePAM(out)
+	}
 	b.Mounts = ParseMounts(run(cmdMounts))
 	b.Units = ParseUnits(run(cmdUnits))
-	for k, v := range ParseSysctl(run(cmdSysctlNet)) {
+	for k, v := range ParseSysctl(run(cmdSysctlNet) + "\n" + ProcSysAsSysctl(run(cmdSysctlHarden))) {
 		if f.Sysctl == nil {
 			f.Sysctl = map[string]string{}
 		}
@@ -88,6 +100,8 @@ func ParseKeyValues(s string) map[string]string {
 			out[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		} else if fs := strings.Fields(line); len(fs) >= 2 {
 			out[fs[0]] = strings.Join(fs[1:], " ")
+		} else if len(fs) == 1 {
+			out[fs[0]] = "" // a bare flag, such as enforce_for_root in pwquality.conf
 		}
 	}
 	return out
@@ -419,4 +433,50 @@ func ruleAutoUpdates(f *Facts) Result {
 		return Result{Status: Pass, Evidence: "enabled: " + strings.Join(on, ", ")}
 	}
 	return Result{Status: Fail, Evidence: "no automatic update service is enabled", Remediation: "Enable unattended-upgrades (Debian/Ubuntu) or dnf-automatic (RHEL family), or confirm patching is handled by another process."}
+}
+
+// ProcSysAsSysctl turns grep -H output over /proc/sys files ("/proc/sys/fs/protected_hardlinks:1") into sysctl's
+// "key = value" form.
+func ProcSysAsSysctl(out string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		path, val, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if !ok || !strings.HasPrefix(path, "/proc/sys/") {
+			continue
+		}
+		fmt.Fprintf(&b, "%s = %s\n", strings.ReplaceAll(strings.TrimPrefix(path, "/proc/sys/"), "/", "."), strings.TrimSpace(val))
+	}
+	return b.String()
+}
+
+// ParsePAM reads PAM stack lines ("auth [success=1 default=ignore] pam_unix.so nullok") into module -> arguments.
+// A module listed more than once gets all its arguments. Includes and comments are skipped.
+func ParsePAM(s string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 || strings.HasPrefix(f[0], "#") || strings.HasPrefix(f[0], "@") {
+			continue
+		}
+		i := 1
+		if strings.HasPrefix(f[i], "[") {
+			for i < len(f) && !strings.HasSuffix(f[i], "]") {
+				i++
+			}
+		}
+		i++ // past the control field
+		if i >= len(f) || f[i] == "include" || f[i] == "substack" {
+			continue
+		}
+		mod := path.Base(f[i])
+		if !strings.HasPrefix(mod, "pam_") {
+			continue
+		}
+		args := strings.Join(f[i+1:], " ")
+		if prev, ok := out[mod]; ok && prev != "" {
+			args = strings.TrimSpace(prev + " " + args)
+		}
+		out[mod] = args
+	}
+	return out
 }
