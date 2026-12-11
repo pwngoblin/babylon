@@ -18,7 +18,7 @@ import (
 // Creds are database credentials. They live in memory for the scan and are never stored.
 type Creds struct {
 	User, Password, Label string
-	Database              string // database to connect to (PostgreSQL default postgres, SQL Server default master)
+	Database              string // database to connect to (PostgreSQL default postgres, SQL Server default master, Oracle service name: required)
 	// AllowPlaintext lets the audit connect without TLS when the server has none.
 	// Off by default: the password would cross the network unencrypted.
 	AllowPlaintext bool
@@ -44,7 +44,7 @@ var (
 
 // Statements lists every SQL statement the collectors can run.
 func Statements() []string {
-	return append(append(append([]string{}, pgStatements...), myStatements...), msStatements...)
+	return append(append(append(append([]string{}, pgStatements...), myStatements...), msStatements...), orStatements...)
 }
 
 // Collect connects to one database server and gathers facts. A failure of an
@@ -62,6 +62,8 @@ func Collect(ctx context.Context, engine, host string, port int, c Creds) (*Fact
 		f, err = collectMongo(ctx, host, port, c)
 	case MSSQL:
 		f, err = collectMSSQL(ctx, host, port, c)
+	case Oracle:
+		f, err = collectOracle(ctx, host, port, c)
 	default:
 		return nil, fmt.Errorf("unsupported database engine %q", engine)
 	}

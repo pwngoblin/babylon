@@ -8,6 +8,7 @@ require (
 	github.com/lib/pq v1.10.9
 	github.com/masterzen/winrm v0.0.0-20261114181639-d693523ae428
 	github.com/microsoft/go-mssqldb v1.12.0
+	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/spf13/cobra v1.10.2
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 	golang.org/x/crypto v0.58.0

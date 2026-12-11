@@ -13,7 +13,8 @@ import (
 // Live checks against the ground-truth lab (babylon lab up): PostgreSQL 11 on
 // 5432 (postgres/lab), MariaDB 10.5 on 3306 (root/lab), MongoDB 8.0 with access
 // control and TLS on 27018 (users in deploy/lab/mongo/users.js), MongoDB 4.4
-// without either on 27017 and SQL Server 2022 on 1433 (deploy/lab/mssql/setup.sql).
+// without either on 27017, SQL Server 2022 on 1433 (deploy/lab/mssql/setup.sql) and
+// Oracle 23 Free on 1521 (deploy/lab/oracledb/setup.sh).
 // Skipped when the lab is not running.
 func labUp(t *testing.T, addr string) (string, int) {
 	t.Helper()
@@ -251,6 +252,63 @@ func TestLiveSQLServer(t *testing.T) {
 		t.Error("bad password accepted")
 	} else if strings.Contains(err.Error(), "wrong-pw-456") {
 		t.Errorf("error leaks the password: %v", err)
+	}
+}
+
+func TestLiveOracle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("live lab test")
+	}
+	host, port := labUp(t, "127.0.0.1:1521")
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	creds := func(user string) Creds { return Creds{User: user, Password: "Lab-Passw0rd", Database: "FREEPDB1"} }
+	f, err := Collect(ctx, Oracle, host, port, creds("babaudit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("version %s encrypted=%v errors=%v", f.Version, f.Encrypted, f.Errors)
+	r := results(f)
+	for id, res := range r {
+		t.Logf("%s %s %s", id, res.Status, firstLine(res.Evidence+res.Reason))
+	}
+	if !strings.Contains(f.Version, "23.") || !f.Encrypted || len(f.Errors) != 0 {
+		t.Fatalf("facts: %+v", f)
+	}
+	for id, w := range map[string]verdict.Status{"OR-001": verdict.Fail, "OR-002": verdict.Fail, "OR-003": verdict.Fail, "OR-004": verdict.Fail,
+		"OR-005": verdict.Fail, "OR-006": verdict.Fail, "OR-007": verdict.Pass} {
+		if r[id].Status != w {
+			t.Errorf("%s: %+v, want %s", id, r[id], w)
+		}
+	}
+	if ev := r["OR-005"].Evidence; !strings.Contains(ev, "OPS") || !strings.Contains(ev, "OPS2") || strings.Contains(ev, "SYSTEM") {
+		t.Errorf("OR-005 evidence: %s", ev)
+	}
+	if ev := r["OR-002"].Evidence; !strings.Contains(ev, "SCOTT") {
+		t.Errorf("OR-002 evidence: %s", ev)
+	}
+
+	// A user that can log in and read nothing: everything except the pre-login encryption answer is unknown.
+	low, err := Collect(ctx, Oracle, host, port, creds("lowpriv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, res := range results(low) {
+		if id == "OR-001" {
+			continue
+		}
+		if res.Status != verdict.Unknown {
+			t.Errorf("lowpriv %s: %+v, want unknown", id, res)
+		}
+	}
+
+	if _, err := Collect(ctx, Oracle, host, port, Creds{User: "babaudit", Password: "wrong-pw-789", Database: "FREEPDB1"}); err == nil {
+		t.Error("bad password accepted")
+	} else if strings.Contains(err.Error(), "wrong-pw-789") {
+		t.Errorf("error leaks the password: %v", err)
+	}
+	if _, err := Collect(ctx, Oracle, host, port, Creds{User: "babaudit", Password: "Lab-Passw0rd"}); err == nil || !strings.Contains(err.Error(), "--db-name") {
+		t.Errorf("a missing service name must say how to give one: %v", err)
 	}
 }
 

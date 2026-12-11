@@ -6,6 +6,7 @@
 - Check packs: a version condition never matches Nmap's version ranges ("3.6 after 3.6.3, or 3.7.3 or later", "9.6.0 or later", "a - b"), and such a service counts as not assessed rather than passed. A TLS-only MongoDB 8.0 was reported as unsupported MongoDB 3.6 (#142).
 
 ### Added
+- Credentialed Oracle audit (OR-001..007: network encryption not required, default passwords, PUBLIC EXECUTE on UTL_* packages, weak DEFAULT profile, DBA grantees, no unified audit policy, remote OS authentication); encryption is probed with a random user before any real credential is sent; verified on lab Oracle Database 23 Free.
 - Credentialed SQL Server audit (MS-001..008: forced encryption read from the TDS pre-login, sa enabled, logins without the password policy, xp_cmdshell, other attack-surface options, mixed-mode authentication, sysadmin count, blank or name-as-password logins) through the same `--db-user` flags. SELECT-only statements; verified on lab SQL Server 2022.
 - Credentialed MongoDB audit (MG-001..005: access control, TLS, binding to every interface, too many fully privileged users, server-side JavaScript) through the same `--db-user` flags. Three allowlisted read-only commands, enforced before anything is sent; verified on lab MongoDB 8.0 and 4.4.
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
