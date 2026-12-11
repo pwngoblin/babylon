@@ -29,7 +29,7 @@ Last updated: 2026-11-30. Latest release **v0.1.1** (github.com/pwngoblin/babylo
 | Homebrew vulnerability matching, triage, asset inventory | not built (see ROADMAP.md) |
 | Web-app scanning (DAST) | out of scope, separate project |
 
-Everything dated (what was built, measured and decided, newest sections last) is in [STATUS-LOG.md](STATUS-LOG.md). Add new dated sections there; keep this file to the table above and the standing rules.
+Everything dated (what was built, measured and decided, newest sections last) is in [STATUS-LOG.md](STATUS-LOG.md). New dated entries go in [status-log/](status-log/README.md), one file each; keep this file to the table above and the standing rules.
 
 ## Standing rules
 - Scan only hosts the user names. Lab containers are on 127.0.0.1. Never sweep a subnet.

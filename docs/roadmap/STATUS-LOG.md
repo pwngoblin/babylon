@@ -1,7 +1,7 @@
 # Status log
 
 The dated record of what was built, measured and decided. The current state is the table in [STATUS.md](STATUS.md); the
-plan is in [PLAN.md](PLAN.md), [WORK-PLAN.md](WORK-PLAN.md) and [ROADMAP.md](ROADMAP.md). Append new sections at the end of the dated part.
+plan is in [PLAN.md](PLAN.md), [WORK-PLAN.md](WORK-PLAN.md) and [ROADMAP.md](ROADMAP.md). New entries go in [status-log/](status-log/README.md), one file per entry (appending here made every open pull request conflict); this file is closed to new sections.
 
 ## Added after the M01-M04 work (2026-11-23)
 - Findings table sorting in the web UI (click a header: natural order, reverse, default).
