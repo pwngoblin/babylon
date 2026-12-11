@@ -9,6 +9,7 @@ targets="
 ./internal/pkgver FuzzCompare
 ./internal/audit FuzzHostOutputParsers
 ./internal/audit FuzzParseDecl
+./internal/audit FuzzImageArchive
 ./internal/native FuzzNetworkReplyParsers
 ./internal/engines/nmap FuzzParseXML
 ./internal/engines/nuclei FuzzParseLine
@@ -23,5 +24,6 @@ targets="
 echo "$targets" | while read -r pkg name; do
   [ -z "$pkg" ] && continue
   echo "== $pkg $name ($t)"
-  go test "$pkg" -run '^$' -fuzz "^${name}\$" -fuzztime "$t"
+  # a short minimisation: with big seeds (tar archives) the default 60 s would use the whole budget
+  go test "$pkg" -run '^$' -fuzz "^${name}\$" -fuzztime "$t" -fuzzminimizetime 2s
 done
