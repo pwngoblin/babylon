@@ -21,6 +21,7 @@
 - Credentialed SQL Server audit (MS-001..008: forced encryption read from the TDS pre-login, sa enabled, logins without the password policy, xp_cmdshell, other attack-surface options, mixed-mode authentication, sysadmin count, blank or name-as-password logins) through the same `--db-user` flags. SELECT-only statements; verified on lab SQL Server 2022.
 - Version CVEs on a side listener (Jenkins agent port 50000) are reported once, on the web UI, when the scan matched the same version there; the side port keeps one info finding pointing to it (#154).
 - Credentialed MongoDB audit (MG-001..005: access control, TLS, binding to every interface, too many fully privileged users, server-side JavaScript) through the same `--db-user` flags. Three allowlisted read-only commands, enforced before anything is sent; verified on lab MongoDB 8.0 and 4.4.
+- Tests: fake nmap and nuclei are a small Go program (`internal/testutil/faketool`) instead of shell scripts, so the scan pipeline tests also run on Windows (#55).
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
 - Updates started from the command line are visible on the Feeds page; only one update can run at a time; the write-ahead log is truncated after each feed.
 - Feeds page in the web UI and a shared `internal/feeds` package: data age with an out-of-date warning, update from the browser with a live log, heartbeat lines in the CLI for long feeds, and `update-feeds --status` marks stale data. Scans and updates cannot overlap.

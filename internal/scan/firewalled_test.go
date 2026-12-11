@@ -4,40 +4,26 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"babylon/internal/policy"
 	"babylon/internal/store"
+
+	"babylon/internal/testutil/faketool"
 )
 
 // fakeNmapProbe is fakeNmap plus the firewall probe: a call with --top-ports 30 writes probeFixture ("" = exit 1).
 func fakeNmapProbe(t *testing.T, probeFixture string) (logPath string) {
 	t.Helper()
-	dir := t.TempDir()
-	logPath = filepath.Join(dir, "calls.log")
+	logPath = filepath.Join(t.TempDir(), "calls.log")
 	scanFx, _ := filepath.Abs("../../testdata/nmap/tls.xml")
 	sweepFx, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
 	probeFx := ""
 	if probeFixture != "" {
 		probeFx, _ = filepath.Abs(probeFixture)
 	}
-	script := `#!/bin/sh
-echo "$@" >> "` + logPath + `"
-out=""; kind=scan
-case " $* " in *" -sn "*) kind=sweep ;; *" --top-ports 30 "*) kind=probe ;; esac
-while [ $# -gt 0 ]; do [ "$1" = "-oX" ] && out="$2"; shift; done
-case $kind in
-sweep) cp "` + sweepFx + `" "$out" ;;
-probe) [ -z "` + probeFx + `" ] && { echo "probe failed" >&2; exit 1; }; cp "` + probeFx + `" "$out" ;;
-*) cp "` + scanFx + `" "$out" ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{Log: logPath, Sweep: sweepFx, Scan: scanFx, Probe: true, ProbeFile: probeFx})
 	return logPath
 }
 
@@ -58,9 +44,6 @@ func calls(t *testing.T, log string) []string {
 }
 
 func TestPoliteScanOfFirewalledHostDropsTheDelay(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	log := fakeNmapProbe(t, "../../testdata/nmap/probe-filtered-lab.xml")
 	st, id, res := politeSetup(t)
 	if sum := run(t, st, id, res); sum.Status != store.ScanCompleted {
@@ -89,9 +72,6 @@ func TestPoliteScanOfFirewalledHostDropsTheDelay(t *testing.T) {
 }
 
 func TestPoliteScanOfAnsweringHostKeepsPacing(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	// The probe reports a refusing host (RSTs), here at a different address than the target: either way, normal pacing.
 	for _, fx := range []string{"../../testdata/nmap/probe-closed.xml", ""} {
 		log := fakeNmapProbe(t, fx)
@@ -108,9 +88,6 @@ func TestPoliteScanOfAnsweringHostKeepsPacing(t *testing.T) {
 }
 
 func TestStandardScanHasNoProbe(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script")
-	}
 	log := fakeNmapProbe(t, "../../testdata/nmap/probe-filtered-lab.xml")
 	st, id, res := setup(t, policy.TemplateBasic)
 	run(t, st, id, res)

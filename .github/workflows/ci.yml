@@ -12,8 +12,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25   # a normal run takes about 3 minutes; bound a stuck runner
     # Windows builds, vets and passes its tests on real runners (green on every run since 2026-12-01). The pipeline
-    # tests that need a fake nmap/nuclei are skipped there (see docs/known-issues.md), so a green Windows job does not
-    # yet prove the scan pipeline on Windows.
+    # tests run there too: their fake nmap/nuclei is a Go program (internal/testutil/faketool), not a shell script.
     strategy:
       fail-fast: false
       matrix:

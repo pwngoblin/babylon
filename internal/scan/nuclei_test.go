@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -15,6 +14,8 @@ import (
 	"babylon/internal/orchestrator"
 	"babylon/internal/policy"
 	"babylon/internal/store"
+
+	"babylon/internal/testutil/faketool"
 )
 
 // fakeNuclei puts a stand-in `nuclei` on PATH. It logs the targets and
@@ -23,26 +24,9 @@ import (
 // the scan fixture.
 func fakeNuclei(t *testing.T) (logDir string) {
 	t.Helper()
-	dir := t.TempDir()
 	logDir = t.TempDir()
 	fx, _ := filepath.Abs("../../testdata/nuclei/results.jsonl")
-	script := `#!/bin/sh
-t=""; l=""; prev=""
-for a in "$@"; do
-  [ "$prev" = "-t" ] && t="$a"
-  [ "$prev" = "-l" ] && l="$a"
-  prev="$a"
-done
-n=$$
-cp "$t" "` + logDir + `/templates-$n.txt"
-cp "$l" "` + logDir + `/targets-$n.txt"
-if grep -q "/detect/" "$t"; then grep '"template-id":"nginx-version"' "` + fx + `" | head -1
-else grep '"template-id":"CVE-2021-30047"' "` + fx + `" | head -1; fi
-`
-	if err := os.WriteFile(filepath.Join(dir, "nuclei"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nuclei", faketool.Spec{Results: fx, LogDir: logDir})
 	return logDir
 }
 
@@ -63,9 +47,6 @@ func readLists(t *testing.T, dir, prefix string) [][]string {
 }
 
 func TestNucleiTwoPhaseServiceAwarePipeline(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	logDir := fakeNuclei(t)
 	st, id, res := setup(t, policy.TemplateBasic)
 	ctx := context.Background()
@@ -117,7 +98,7 @@ func TestNucleiTwoPhaseServiceAwarePipeline(t *testing.T) {
 	}
 	var detectIdx = -1
 	for i, tl := range detTemplates {
-		if len(tl) == 1 && strings.HasSuffix(tl[0], "http/detect/nginx-version.yaml") {
+		if len(tl) == 1 && strings.HasSuffix(filepath.ToSlash(tl[0]), "http/detect/nginx-version.yaml") {
 			detectIdx = i
 		}
 	}
@@ -242,22 +223,12 @@ func TestProductNamedRejectsMismatchedTemplateMetadata(t *testing.T) {
 // hang.yaml (or always, if every is set), like the stuck processes seen in the field.
 func stallingNuclei(t *testing.T, every bool) {
 	t.Helper()
-	dir := t.TempDir()
 	fx, _ := filepath.Abs("../../testdata/nuclei/results.jsonl")
-	cond := `grep -q "hang.yaml" "$t"`
+	hang := "hang.yaml"
 	if every {
-		cond = "true"
+		hang = "*"
 	}
-	script := `#!/bin/sh
-t=""; prev=""
-for a in "$@"; do [ "$prev" = "-t" ] && t="$a"; prev="$a"; done
-if ` + cond + `; then exec sleep 30; fi
-grep '"template-id":"CVE-2021-30047"' "` + fx + `" | head -1
-`
-	if err := os.WriteFile(filepath.Join(dir, "nuclei"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nuclei", faketool.Spec{Results: fx, HangIf: hang})
 }
 
 func stallJob(t *testing.T, st *store.Store, scanID int64) store.Job {
@@ -269,9 +240,6 @@ func stallJob(t *testing.T, st *store.Store, scanID int64) store.Job {
 }
 
 func TestNucleiStalledTemplateIsIsolatedSkippedAndReported(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	stallingNuclei(t, false)
 	st, id, res := setup(t, policy.TemplateBasic)
 	ctx := context.Background()
@@ -310,9 +278,6 @@ func TestNucleiStalledTemplateIsIsolatedSkippedAndReported(t *testing.T) {
 // a full batch, and the job gave up one halving before isolating it, dropping every later template. The worst case is
 // the culprit first in a full batch: every halving then keeps it, so every halving stalls.
 func TestNucleiIsolatesAStuckTemplateInAFullBatch(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	stallingNuclei(t, false)
 	st, id, res := setup(t, policy.TemplateBasic)
 	rt := newNucleiRuntime(st, res, Options{NucleiDir: t.TempDir(), NucleiRate: 100, NucleiTimeout: time.Second})
@@ -331,9 +296,6 @@ func TestNucleiIsolatesAStuckTemplateInAFullBatch(t *testing.T) {
 }
 
 func TestNucleiThatAlwaysStallsFailsFastInsteadOfHoldingTheScan(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	stallingNuclei(t, true)
 	st, id, res := setup(t, policy.TemplateBasic)
 	rt := newNucleiRuntime(st, res, Options{NucleiDir: t.TempDir(), NucleiRate: 100, NucleiTimeout: time.Second})

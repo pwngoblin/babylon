@@ -9,13 +9,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"babylon/internal/app"
 	"babylon/internal/model"
+
+	"babylon/internal/testutil/faketool"
 )
 
 const listen = "127.0.0.1:8834"
@@ -265,13 +266,8 @@ func (bg) Value(any) any               { return nil }
 // fakeNmap emulates a -sn sweep so a real scan can run end to end in a test.
 func fakeNmap(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
 	fx, _ := filepath.Abs("../../testdata/nmap/sweep.xml")
-	script := "#!/bin/sh\nout=\"\"\nwhile [ $# -gt 0 ]; do [ \"$1\" = \"-oX\" ] && out=\"$2\"; shift; done\ncp \"" + fx + "\" \"$out\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "nmap"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{Sweep: fx, Scan: fx})
 }
 
 func waitStatus(t *testing.T, h *harness, id string, want string) map[string]any {
@@ -290,9 +286,6 @@ func waitStatus(t *testing.T, h *harness, id string, want string) map[string]any
 }
 
 func TestScanLifecycleExportAndDelete(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows: fake nmap is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
-	}
 	fakeNmap(t)
 	h := newHarness(t)
 	rr := h.do("POST", "/api/scans", `{"name":"web <b>test</b>","template":"host_discovery","targets":["10.0.0.0/29"]}`)
@@ -395,9 +388,7 @@ func TestScanLifecycleExportAndDelete(t *testing.T) {
 
 func TestConcurrentScanLimit(t *testing.T) {
 	// A fake nmap that blocks keeps scans "running" so the limit can be hit.
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "nmap"), []byte("#!/bin/sh\nsleep 30\n"), 0o755)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{SleepSec: 30})
 	a, _ := app.Open(t.TempDir())
 	tok, _ := NewToken()
 	s, _ := New(a, tok, listen, "t", 1) // limit = 1
@@ -422,9 +413,7 @@ func TestConcurrentScanLimit(t *testing.T) {
 }
 
 func TestScheduleAPI(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "nmap"), []byte("#!/bin/sh\nsleep 30\n"), 0o755)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	faketool.Install(t, "nmap", faketool.Spec{SleepSec: 30})
 	hn := newHarness(t)
 	if rr := hn.do("GET", "/api/schedules", ""); rr.Code != 200 || strings.TrimSpace(rr.Body.String()) != "[]" {
 		t.Fatalf("empty list = %d %q", rr.Code, rr.Body.String())
