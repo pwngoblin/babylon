@@ -13,6 +13,7 @@
 
 ### Added
 - Lab: 12 more real-software services for the pack and API checks (Apache status/info/WebDAV, nginx status and Basic auth, Prometheus, Alertmanager, node_exporter, etcd, CouchDB 2.3, Traefik, Grafana anonymous, Nomad, xinetd echo/daytime/chargen/telnet, Java RMI and JDWP); 19 manifest expectations. Oracle and SQL Server lab containers moved to the `audit` compose profile.
+- Precision oracle: reads more CVE phrasings ("4.x.x before", product names inside ranges and lists, "onwards", unfixed in-between branches) and has a `--self-test` run in CI; measured on seven more products from the Vulhub baseline (#77).
 - Credentialed Oracle audit (OR-001..007: network encryption not required, default passwords, PUBLIC EXECUTE on UTL_* packages, weak DEFAULT profile, DBA grantees, no unified audit policy, remote OS authentication); encryption is probed with a random user before any real credential is sent; verified on lab Oracle Database 23 Free.
 - Baseline: ten Vulhub environments with their documented vulnerabilities as ground truth (`deploy/baseline`), scored with `babylon lab run --manifest deploy/baseline/manifest.yaml`.
 - Credentialed SQL Server audit (MS-001..008: forced encryption read from the TDS pre-login, sa enabled, logins without the password policy, xp_cmdshell, other attack-surface options, mixed-mode authentication, sysadmin count, blank or name-as-password logins) through the same `--db-user` flags. SELECT-only statements; verified on lab SQL Server 2022.

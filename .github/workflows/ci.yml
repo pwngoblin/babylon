@@ -49,6 +49,8 @@ jobs:
       - run: go test -short -run 'TestRepoManifestIsValid' ./internal/lab
       # the README progress bar is generated from docs/roadmap/PROGRESS.md; a PR that changes one must regenerate the other
       - run: python3 -I scripts/progress.py --check
+      # the CVE-description parser of the precision oracle, against phrasings measured on real CVEs (no lab needed)
+      - run: python3 -I deploy/lab/oracle/precision.py --self-test
 
   fuzz-smoke:
     name: fuzz parsers (15 s each)
