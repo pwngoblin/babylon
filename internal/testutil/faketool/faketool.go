@@ -40,11 +40,7 @@ func binary() (string, error) {
 		if runtime.GOOS == "windows" {
 			built += ".exe"
 		}
-		gobin := "go"
-		if p := filepath.Join(runtime.GOROOT(), "bin", "go"); fileExists(p) || fileExists(p+".exe") {
-			gobin = p
-		}
-		out, err := exec.Command(gobin, "build", "-o", built, "babylon/internal/testutil/faketool/cmd/faketool").CombinedOutput()
+		out, err := exec.Command("go", "build", "-o", built, "babylon/internal/testutil/faketool/cmd/faketool").CombinedOutput()
 		if err != nil {
 			buildErr = &buildError{err, string(out)}
 		}
@@ -58,8 +54,6 @@ type buildError struct {
 }
 
 func (e *buildError) Error() string { return "building faketool: " + e.err.Error() + ": " + e.out }
-
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // Install puts a stand-in for tool on PATH for the rest of the test.
 func Install(t testing.TB, tool string, s Spec) {
