@@ -706,3 +706,41 @@ func (s *Store) HasOSVEcosystem(ctx context.Context, ecosystem string) (bool, er
 	}
 	return err == nil, err
 }
+
+// OSVEcosystems lists the distinct OSV ecosystems that start with prefix ("Ubuntu:", "Debian:"). It walks the
+// (ecosystem, package) index one seek per ecosystem, so it stays fast on a table of millions of rows.
+func (s *Store) OSVEcosystems(ctx context.Context, prefix string) ([]string, error) {
+	var out []string
+	cur := prefix
+	for len(out) < 1000 {
+		var next sql.NullString
+		if err := s.DB.QueryRowContext(ctx, `SELECT MIN(ecosystem) FROM osv_affected WHERE ecosystem > ? AND ecosystem < ?`,
+			cur, prefix+"￿").Scan(&next); err != nil {
+			return nil, err
+		}
+		if !next.Valid {
+			break
+		}
+		out = append(out, next.String)
+		cur = next.String
+	}
+	return out, nil
+}
+
+// OSVFixedVersions returns the distinct fixed versions recorded for a package in exactly one ecosystem.
+func (s *Store) OSVFixedVersions(ctx context.Context, ecosystem, pkg string) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT fixed FROM osv_affected WHERE ecosystem=? AND package=? AND fixed IS NOT NULL AND fixed<>''`, ecosystem, pkg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
