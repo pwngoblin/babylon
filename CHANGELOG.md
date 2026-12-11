@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Credentialed MongoDB audit (MG-001..005: access control, TLS, binding to every interface, too many fully privileged users, server-side JavaScript) through the same `--db-user` flags. Three allowlisted read-only commands, enforced before anything is sent; verified on lab MongoDB 8.0 and 4.4.
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
 - Updates started from the command line are visible on the Feeds page; only one update can run at a time; the write-ahead log is truncated after each feed.
 - Feeds page in the web UI and a shared `internal/feeds` package: data age with an out-of-date warning, update from the browser with a live log, heartbeat lines in the CLI for long feeds, and `update-feeds --status` marks stale data. Scans and updates cannot overlap.

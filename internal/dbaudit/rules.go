@@ -13,7 +13,7 @@ type Rule struct {
 	Title    string
 	Severity string // info | low | medium | high | critical
 	Synopsis string
-	Engine   string // Postgres or MySQL
+	Engine   string // Postgres, MySQL or MongoDB
 	Eval     func(*Facts) verdict.Result
 }
 
@@ -365,7 +365,7 @@ func myGeneralLog(f *Facts) verdict.Result {
 
 func mgSettings(f *Facts) (verdict.Result, bool) {
 	if lacks(f, "settings") || len(f.Settings) == 0 {
-		return unknown("the audit account cannot read the server configuration (getCmdLineOpts needs the clusterMonitor role)"), false
+		return unknown("the audit account cannot read the server configuration (getCmdLineOpts needs the clusterMonitor role or the getCmdLineOpts action on the cluster resource)"), false
 	}
 	return verdict.Result{}, true
 }
@@ -431,7 +431,7 @@ func mgBindAll(f *Facts) verdict.Result {
 
 func mgSuperusers(f *Facts) verdict.Result {
 	if lacks(f, "users") {
-		return unknown("the audit account cannot list users (usersInfo needs the viewUser privilege)")
+		return unknown("the audit account cannot list users (usersInfo for all databases needs the viewUser action on the cluster resource)")
 	}
 	var supers []string
 	for _, a := range f.Accounts {

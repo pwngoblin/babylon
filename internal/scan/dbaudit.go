@@ -19,6 +19,7 @@ const (
 
 	checkPGAudit    = "pg-audit"
 	checkMySQLAudit = "mysql-audit"
+	checkMongoAudit = "mongo-audit"
 
 	familyDBConfig = "Database configuration"
 )
@@ -44,18 +45,23 @@ func dbEngine(s store.ServiceInfo) string {
 		return dbaudit.Postgres
 	case "mysql", "mariadb":
 		return dbaudit.MySQL
+	case "mongodb", "mongod":
+		return dbaudit.MongoDB
 	}
 	return ""
 }
 
 func dbCheckID(engine string) string {
-	if engine == dbaudit.Postgres {
+	switch engine {
+	case dbaudit.Postgres:
 		return checkPGAudit
+	case dbaudit.MongoDB:
+		return checkMongoAudit
 	}
 	return checkMySQLAudit
 }
 
-// dbAuditStage audits PostgreSQL and MySQL/MariaDB servers found by the port
+// dbAuditStage audits PostgreSQL, MySQL/MariaDB and MongoDB servers found by the port
 // scan, using one credential set, read-only.
 func dbAuditStage(st *store.Store, cfg *DBAuditConfig, deps []string) orchestrator.Stage {
 	return orchestrator.Stage{

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,8 +22,8 @@ import (
 const MongoDB = "mongodb"
 
 // mongoCommands are the only commands the MongoDB collector runs, all against the admin database and all read-only:
-// they report the build, the server's parsed configuration and the user list. A test asserts that nothing else is
-// sent.
+// they report the build, the server's parsed configuration and the user list (without credentials). readOnly refuses
+// any other command before it reaches the server, and a test asserts that nothing else is sent.
 var mongoCommands = []string{"buildInfo", "getCmdLineOpts", "usersInfo"}
 
 // MongoCommands lists the commands the MongoDB collector can run.
@@ -30,6 +31,22 @@ func MongoCommands() []string { return append([]string(nil), mongoCommands...) }
 
 // mongoRunner runs one admin command; the real one wraps the driver, tests use canned replies.
 type mongoRunner func(ctx context.Context, cmd bson.D) (bson.M, error)
+
+// readOnly wraps a runner so that only the allowlisted commands reach the server, and usersInfo never asks for
+// password hashes.
+func readOnly(run mongoRunner) mongoRunner {
+	return func(ctx context.Context, cmd bson.D) (bson.M, error) {
+		if len(cmd) == 0 || !slices.Contains(mongoCommands, cmd[0].Key) {
+			return nil, fmt.Errorf("refusing MongoDB command %v: not on the read-only list", cmd)
+		}
+		for _, e := range cmd[1:] {
+			if e.Key == "showCredentials" || e.Key == "showPrivileges" || e.Key == "showAuthenticationRestrictions" {
+				return nil, fmt.Errorf("refusing MongoDB option %s", e.Key)
+			}
+		}
+		return run(ctx, cmd)
+	}
+}
 
 func collectMongo(ctx context.Context, host string, port int, c Creds) (*Facts, error) {
 	connect := func(useTLS bool) (*mongo.Client, error) {
@@ -57,15 +74,16 @@ func collectMongo(ctx context.Context, host string, port int, c Creds) (*Facts, 
 		}
 		return cl, nil
 	}
-	encrypted := true
-	cl, err := connect(true)
-	if err != nil && tlsRefused(err) {
-		if !c.AllowPlaintext {
-			return nil, errors.New(plaintextHint)
-		}
-		encrypted = false
-		cl, err = connect(false)
+	// Ask the port for a TLS handshake first: the driver only reports a server without TLS after its whole
+	// server-selection timeout, and its error text is not a stable signal.
+	encrypted, err := speaksTLS(ctx, net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
 	}
+	if !encrypted && !c.AllowPlaintext && c.User != "" {
+		return nil, errors.New(plaintextHint)
+	}
+	cl, err := connect(encrypted)
 	if err != nil {
 		return nil, err
 	}
@@ -83,20 +101,33 @@ func collectMongo(ctx context.Context, host string, port int, c Creds) (*Facts, 
 	return f, err
 }
 
-// tlsRefused reports a TLS handshake that failed because the server does not speak TLS on the port.
-func tlsRefused(err error) bool {
-	s := strings.ToLower(err.Error())
-	for _, m := range []string{"first record does not look like a tls handshake", "tls: ", "eof", "connection reset", "handshake"} {
-		if strings.Contains(s, m) {
-			return !strings.Contains(s, "authentication failed")
-		}
+// speaksTLS reports whether the server completes a TLS handshake on addr. A server that answers the ClientHello
+// by closing the connection or with something that is not TLS does not speak it; a failure to connect, or no
+// answer within the timeout, is an error rather than a verdict.
+func speaksTLS(ctx context.Context, addr string) (bool, error) {
+	d := net.Dialer{Timeout: 10 * time.Second}
+	raw, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return false, err
 	}
-	return false
+	defer raw.Close()
+	_ = raw.SetDeadline(time.Now().Add(10 * time.Second))
+	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}) //nolint:gosec // probe only: is TLS offered at all
+	err = conn.HandshakeContext(ctx)
+	if err == nil {
+		return true, nil
+	}
+	var ne net.Error
+	if (errors.As(err, &ne) && ne.Timeout()) || ctx.Err() != nil {
+		return false, fmt.Errorf("TLS probe of %s: no answer: %w", addr, err)
+	}
+	return false, nil
 }
 
 // mongoFacts turns the three command replies into Facts. Only buildInfo is required: the other two need privileges
 // (clusterMonitor, viewUser) the audit account may lack, and their rules then report unknown.
 func mongoFacts(ctx context.Context, run mongoRunner) (*Facts, error) {
+	run = readOnly(run)
 	f := &Facts{Engine: MongoDB, Settings: map[string]string{}}
 	bi, err := run(ctx, bson.D{{Key: "buildInfo", Value: 1}})
 	if err != nil {

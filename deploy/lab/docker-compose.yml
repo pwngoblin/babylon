@@ -50,6 +50,10 @@ services:
     image: mongo:4.4
     ports: ["127.0.0.1:27017:27017"]
 
+  mongo-audit:           # MongoDB 8 with access control and TLS, for the credentialed audit (live tests in internal/dbaudit)
+    build: {context: mongo}
+    ports: ["127.0.0.1:27018:27017"]
+
   memcached-open:        # unauthenticated Memcached
     image: memcached:1.6
     ports: ["127.0.0.1:11211:11211"]
