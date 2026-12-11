@@ -1,0 +1,52 @@
+# Babylon baseline: ten Vulhub environments (https://github.com/vulhub/vulhub, MIT, commit 9b90d4276f84), unchanged
+# except that every port binds 127.0.0.1 and ports that collide inside this file are moved. NEVER expose them.
+# Each one is a documented vulnerability chosen and written up by people unrelated to Babylon: the expected findings in
+# manifest.yaml come from those write-ups, not from Babylon's output. Ports 445, 3306 and 5005 overlap the main lab:
+# stop it first (babylon lab down). Run: see README.md.
+name: babylon-baseline
+
+services:
+  redis:                 # vulhub redis/4-unacc: Redis 4.0.14 without authentication
+    image: vulhub/redis:4.0.14
+    ports: ["127.0.0.1:6379:6379"]
+
+  sshd:                  # vulhub openssh/CVE-2018-15473: OpenSSH 7.7p1, username enumeration
+    build: {context: openssh}
+    environment: [ROOT_PASSWORD=vulhub]
+    ports: ["127.0.0.1:20022:22"]
+
+  samba:                 # vulhub samba/CVE-2017-7494: Samba 4.6.3 with a writable guest share (SambaCry)
+    image: vulhub/samba:4.6.3
+    tty: true
+    volumes: ["./samba/smb.conf:/usr/local/samba/etc/smb.conf:ro"]
+    ports: ["127.0.0.1:445:445"]
+
+  mysql:                 # vulhub mysql/CVE-2012-2122: MySQL 5.5.23, authentication bypass
+    image: vulhub/mysql:5.5.23
+    ports: ["127.0.0.1:3306:3306"]
+
+  nginx:                 # vulhub nginx/CVE-2017-7529: nginx 1.13.2 caching proxy, range filter integer overflow
+    image: vulhub/nginx:1.13.2
+    volumes: ["./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:8280:8080"]           # vulhub: 8080 (taken by jenkins here)
+
+  tomcat:                # vulhub tomcat/CVE-2017-12615: Tomcat 8.5.19 with the default servlet writable (PUT)
+    build: {context: tomcat}
+    ports: ["127.0.0.1:8180:8080"]           # vulhub: 8080 (taken by jenkins here)
+
+  activemq:              # vulhub activemq/CVE-2023-46604: ActiveMQ 5.17.3, OpenWire deserialization RCE
+    image: vulhub/activemq:5.17.3
+    ports: ["127.0.0.1:61616:61616", "127.0.0.1:8161:8161", "127.0.0.1:5005:5005"]
+
+  grafana:               # vulhub grafana/CVE-2021-43798: Grafana 8.2.6, plugin path traversal
+    image: vulhub/grafana:8.2.6
+    ports: ["127.0.0.1:3000:3000"]
+
+  elasticsearch:         # vulhub elasticsearch/CVE-2015-1427: Elasticsearch 1.4.2, Groovy sandbox bypass
+    image: vulhub/elasticsearch:1.4.2
+    ports: ["127.0.0.1:9200:9200", "127.0.0.1:9300:9300"]
+
+  jenkins:               # vulhub jenkins/CVE-2018-1000861: Jenkins 2.138, Stapler unauthenticated RCE
+    image: vulhub/jenkins:2.138
+    init: true
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:50000:50000"]

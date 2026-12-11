@@ -19,10 +19,10 @@ func TestPlanRescueOnlyAsksForMissingScriptsOnOpenTCPPorts(t *testing.T) {
 		{Number: 161, Proto: "udp", State: "open", Service: model.Service{Name: "snmp"}},
 	}}
 	plan := PlanRescue(h)
-	if got := strings.Join(plan.Scripts(), ","); got != "mysql-info,redis-info,smb-protocols" {
+	if got := strings.Join(plan.Scripts(), ","); got != "mysql-info,redis-info,smb-os-discovery,smb-protocols" {
 		t.Fatalf("scripts = %s (plan %v)", got, plan)
 	}
-	if len(plan) != 3 || len(plan[445]) != 1 || plan[445][0] != "smb-protocols" {
+	if len(plan) != 3 || len(plan[445]) != 2 || plan[445][0] != "smb-protocols" || plan[445][1] != "smb-os-discovery" {
 		t.Fatalf("plan: %v", plan)
 	}
 	if !PlanRescue(model.Host{}).Empty() {

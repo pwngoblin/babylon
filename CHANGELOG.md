@@ -7,10 +7,14 @@
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).
 - BBL-TCP-0005 recognises daytime answers without a weekday (xinetd sends "11 DEC 2026 10:16:37 UTC").
 - Check packs: a version condition never matches Nmap's version ranges ("3.6 after 3.6.3, or 3.7.3 or later", "9.6.0 or later", "a - b"), and such a service counts as not assessed rather than passed. A TLS-only MongoDB 8.0 was reported as unsupported MongoDB 3.6 (#142).
+- Samba's exact version is read from smb-os-discovery when Nmap gives only a range, so Samba CVEs (SambaCry) are matched; the rescue pass retries smb-os-discovery.
+- Version findings keep the text of the scan that saw them (a server replaced on the same port no longer keeps the old product name).
+- SMB guest check: a probe that gets no answer is retried and then reported as undetermined, not as a refused login.
 
 ### Added
 - Lab: 12 more real-software services for the pack and API checks (Apache status/info/WebDAV, nginx status and Basic auth, Prometheus, Alertmanager, node_exporter, etcd, CouchDB 2.3, Traefik, Grafana anonymous, Nomad, xinetd echo/daytime/chargen/telnet, Java RMI and JDWP); 19 manifest expectations. Oracle and SQL Server lab containers moved to the `audit` compose profile.
 - Credentialed Oracle audit (OR-001..007: network encryption not required, default passwords, PUBLIC EXECUTE on UTL_* packages, weak DEFAULT profile, DBA grantees, no unified audit policy, remote OS authentication); encryption is probed with a random user before any real credential is sent; verified on lab Oracle Database 23 Free.
+- Baseline: ten Vulhub environments with their documented vulnerabilities as ground truth (`deploy/baseline`), scored with `babylon lab run --manifest deploy/baseline/manifest.yaml`.
 - Credentialed SQL Server audit (MS-001..008: forced encryption read from the TDS pre-login, sa enabled, logins without the password policy, xp_cmdshell, other attack-surface options, mixed-mode authentication, sysadmin count, blank or name-as-password logins) through the same `--db-user` flags. SELECT-only statements; verified on lab SQL Server 2022.
 - Credentialed MongoDB audit (MG-001..005: access control, TLS, binding to every interface, too many fully privileged users, server-side JavaScript) through the same `--db-user` flags. Three allowlisted read-only commands, enforced before anything is sent; verified on lab MongoDB 8.0 and 4.4.
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.

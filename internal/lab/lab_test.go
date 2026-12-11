@@ -119,3 +119,15 @@ func TestAnExpectationReviewsEveryFindingItMatches(t *testing.T) {
 		t.Fatalf("hits=%d unreviewed=%d %v", r.Hits, r.Unreviewed, r.UnreviewedList)
 	}
 }
+
+// The baseline (deploy/baseline) measures, it does not gate: it must load, list the ten Vulhub environments' documented
+// vulnerabilities and never fail a scan on recall.
+func TestBaselineManifestLoads(t *testing.T) {
+	m, err := Load("../../deploy/baseline/manifest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Expected) < 10 || m.Thresholds.MinRecall != 0 || len(m.Scan.Targets) == 0 {
+		t.Fatalf("baseline manifest: %d expected, min_recall %v", len(m.Expected), m.Thresholds.MinRecall)
+	}
+}

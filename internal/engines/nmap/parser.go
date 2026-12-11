@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -226,7 +227,47 @@ func attachHostScripts(h *model.Host, scripts []xScript) {
 		if strings.HasPrefix(s.ID, "smb") || s.ID == "nbstat" || s.ID == "msrpc-enum" {
 			h.Ports[smb].Scripts = append(h.Ports[smb].Scripts, model.Script{ID: s.ID, Output: s.Output})
 		}
+		if s.ID == "smb-os-discovery" {
+			RefineSamba(&h.Ports[smb].Service, s.Output)
+		}
 	}
+}
+
+// sambaLanman is the version Samba advertises in its SMBv1 session setup, as smb-os-discovery prints it:
+// "OS: Windows 6.1 (Samba 4.6.3)". Only a bare upstream version is taken: "Samba 4.9.5-Debian" is a distro build
+// with backported fixes, and matching it against upstream CVE ranges would report what the distro already fixed.
+var sambaLanman = regexp.MustCompile(`\(Samba (\d+\.\d+\.\d+)\)`)
+
+// RefineSamba replaces Nmap's version range for smbd ("3.X - 4.X", which CVE matching rightly refuses) with the exact
+// version Samba itself advertises, and says whether it changed the service. Found on the Vulhub Samba 4.6.3 baseline
+// (SambaCry, CVE-2017-7494): Nmap's service probe gives only the range, smb-os-discovery gives the version, and
+// nothing joined the two. Used by the parser and by the rescue pass (which re-runs smb-os-discovery when it was lost).
+func RefineSamba(svc *model.Service, out string) bool {
+	m := sambaLanman.FindStringSubmatch(out)
+	if m == nil || (svc.Product != "" && !strings.Contains(strings.ToLower(svc.Product), "samba")) {
+		return false
+	}
+	if v := svc.Version; v != "" && !strings.Contains(v, " - ") && !strings.Contains(v, " or ") && !strings.ContainsAny(v, "xX") {
+		return false // Nmap already has a concrete version
+	}
+	if svc.Product == "" {
+		svc.Product = "Samba smbd"
+	}
+	svc.Version = m[1]
+	versioned := "cpe:/a:samba:samba:" + m[1]
+	cpes := make([]string, 0, len(svc.CPEs)+1)
+	replaced := false
+	for _, c := range svc.CPEs {
+		if c == "cpe:/a:samba:samba" {
+			c, replaced = versioned, true
+		}
+		cpes = append(cpes, c)
+	}
+	if !replaced {
+		cpes = append(cpes, versioned)
+	}
+	svc.CPEs = cpes
+	return true
 }
 
 // scriptText returns a script's output. Some scripts print only counts unless

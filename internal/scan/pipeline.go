@@ -341,11 +341,18 @@ func rescueScripts(ctx context.Context, st *store.Store, job store.Job, xmlPath 
 		return
 	}
 	plans := map[string]nmap.RescuePlan{}
+	services := map[string]map[int]model.Service{} // first scan's identification, for refinements from rescued scripts
 	var order []string
 	_, err = nmap.Parse(f, func(h model.Host) error {
 		if p := nmap.PlanRescue(h); !p.Empty() {
 			plans[h.Address] = p
 			order = append(order, h.Address)
+			services[h.Address] = map[int]model.Service{}
+			for _, port := range h.Ports {
+				if port.Proto == "tcp" {
+					services[h.Address][port.Number] = port.Service
+				}
+			}
 		}
 		return nil
 	})
@@ -389,6 +396,9 @@ func rescueScripts(ctx context.Context, st *store.Store, job store.Job, xmlPath 
 					}
 					if st.SetKB(ctx, job.ScanID, assetID, store.ScriptKey(p.Number, p.Proto, sc.ID), o, "nmap") == nil {
 						got = append(got, fmt.Sprintf("%s on %d", sc.ID, p.Number))
+					}
+					if svc, ok := services[addr][p.Number]; ok && sc.ID == "smb-os-discovery" && nmap.RefineSamba(&svc, sc.Output) {
+						_ = st.SetServiceVersion(ctx, job.ScanID, assetID, p.Number, p.Proto, svc.Product, svc.Version, svc.CPEs)
 					}
 				}
 			}

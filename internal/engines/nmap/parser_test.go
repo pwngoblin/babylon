@@ -232,3 +232,29 @@ func TestSSHAlgorithmNamesComeFromTablesWhenOutputOnlyHasCounts(t *testing.T) {
 		}
 	}
 }
+
+// Found on the Vulhub Samba 4.6.3 baseline: Nmap's service probe says "3.X - 4.X" (not matchable), smb-os-discovery
+// says "Samba 4.6.3". A distro build ("4.9.5-Debian", backported fixes) and Windows must keep what Nmap said.
+func TestSambaVersionComesFromSMBOSDiscovery(t *testing.T) {
+	for _, c := range []struct {
+		name, product, version, osOut, wantVersion, wantCPE string
+	}{
+		{"vulhub samba", "Samba smbd", "3.X - 4.X", "OS: Windows 6.1 (Samba 4.6.3)", "4.6.3", "cpe:/a:samba:samba:4.6.3"},
+		{"debian build", "Samba smbd", "3.X - 4.X", "OS: Windows 6.1 (Samba 4.9.5-Debian)", "3.X - 4.X", "cpe:/a:samba:samba"},
+		{"already precise", "Samba smbd", "4.17.12", "OS: Windows 6.1 (Samba 4.6.3)", "4.17.12", "cpe:/a:samba:samba"},
+		{"windows", "Microsoft Windows Server 2008 R2 - 2012 microsoft-ds", "", "OS: Windows Server 2012 R2 Standard 9600", "", "cpe:/a:samba:samba"},
+	} {
+		xml := `<?xml version="1.0"?><nmaprun><host><status state="up" reason="syn-ack"/><address addr="10.0.0.9" addrtype="ipv4"/>
+<ports><port protocol="tcp" portid="445"><state state="open"/><service name="netbios-ssn" product="` + c.product + `" version="` + c.version + `"><cpe>cpe:/a:samba:samba</cpe></service></port></ports>
+<hostscript><script id="smb-os-discovery" output="` + c.osOut + `"/></hostscript></host>
+<runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>`
+		var got model.Host
+		if _, err := Parse(strings.NewReader(xml), func(h model.Host) error { got = h; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		svc := got.Ports[0].Service
+		if svc.Version != c.wantVersion || len(svc.CPEs) != 1 || svc.CPEs[0] != c.wantCPE {
+			t.Errorf("%s: version %q cpes %v, want %q %q", c.name, svc.Version, svc.CPEs, c.wantVersion, c.wantCPE)
+		}
+	}
+}
