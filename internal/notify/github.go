@@ -30,6 +30,9 @@ type GitHubIssues struct {
 	APIURL          string   `yaml:"api_url"`   // default https://api.github.com (GitHub Enterprise: https://host/api/v3)
 	Labels          []string `yaml:"labels"`    // default [babylon]
 	AllowPublicRepo bool     `yaml:"allow_public_repo"`
+	// CloseResolved closes a finding's issue when a later scan no longer sees it. Off by default: "not seen" can also
+	// mean the scan did not reach the host, so by default Babylon only comments and leaves closing to a person.
+	CloseResolved bool `yaml:"close_resolved"`
 }
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -64,8 +67,15 @@ func (g *GitHubIssues) validate() error {
 	return nil
 }
 
-// marker identifies a finding across scans: the same host, port and title is the same issue.
+// marker identifies a finding across scans by its finding id (one per fingerprint in this database), so a title that
+// changes between scans (a new version string) still finds the same issue.
 func marker(it Item) string {
+	h := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|id:%d", it.Host, it.Port, it.ID)))
+	return "babylon-finding:" + hex.EncodeToString(h[:10])
+}
+
+// legacyMarker is the identity issues were opened with before 2026-12-11 (host, port and title); still recognised.
+func legacyMarker(it Item) string {
 	h := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s", it.Host, it.Port, it.Title)))
 	return "babylon-finding:" + hex.EncodeToString(h[:10])
 }
@@ -100,11 +110,24 @@ func (g *GitHubIssues) call(ctx context.Context, token, method, path string, bod
 	return nil
 }
 
-// send opens an issue for each item that has no open issue yet. It returns how many were created.
-func (g *GitHubIssues) send(ctx context.Context, m *Message) (int, error) {
+type ghIssue struct {
+	Number int    `json:"number"`
+	State  string `json:"state"`
+	Body   string `json:"body"`
+	PR     any    `json:"pull_request"`
+}
+
+// SendResult counts what one send did.
+type SendResult struct{ Created, Reopened, Commented, Closed int }
+
+// send keeps one issue per notifiable finding: it opens one for a finding seen for the first time, reopens a closed
+// one when the finding comes back (a regression, not a duplicate), comments on an open one when the finding
+// reappears, and notes on the open issue when a scan no longer sees the finding (closing it only with close_resolved).
+func (g *GitHubIssues) send(ctx context.Context, m *Message) (SendResult, error) {
+	var res SendResult
 	token := os.Getenv(g.TokenEnv)
 	if token == "" {
-		return 0, fmt.Errorf("github: environment variable %s is empty", g.TokenEnv)
+		return res, fmt.Errorf("github: environment variable %s is empty", g.TokenEnv)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -112,24 +135,29 @@ func (g *GitHubIssues) send(ctx context.Context, m *Message) (int, error) {
 		Private bool `json:"private"`
 	}
 	if err := g.call(ctx, token, http.MethodGet, "/repos/"+g.Repo, nil, &repo); err != nil {
-		return 0, err
+		return res, err
 	}
 	if !repo.Private && !g.AllowPublicRepo {
-		return 0, fmt.Errorf("github: %s is a public repository; findings would be published. Use a private repository or set github_issues.allow_public_repo: true", g.Repo)
+		return res, fmt.Errorf("github: %s is a public repository; findings would be published. Use a private repository or set github_issues.allow_public_repo: true", g.Repo)
 	}
-	have := map[string]bool{}
-	for page := 1; page <= 5; page++ {
-		var issues []struct {
-			Body string `json:"body"`
-		}
-		path := fmt.Sprintf("/repos/%s/issues?state=open&labels=%s&per_page=100&page=%d", g.Repo, url.QueryEscape(g.Labels[0]), page)
+	// Every issue with the label, open and closed; an open issue wins over a closed one with the same marker.
+	have := map[string]ghIssue{}
+	for page := 1; page <= 10; page++ {
+		var issues []ghIssue
+		path := fmt.Sprintf("/repos/%s/issues?state=all&labels=%s&per_page=100&page=%d", g.Repo, url.QueryEscape(g.Labels[0]), page)
 		if err := g.call(ctx, token, http.MethodGet, path, nil, &issues); err != nil {
-			return 0, err
+			return res, err
 		}
 		for _, is := range issues {
+			if is.PR != nil {
+				continue
+			}
 			if i := strings.Index(is.Body, "<!-- babylon-finding:"); i >= 0 {
 				if j := strings.Index(is.Body[i:], " -->"); j > 0 {
-					have[strings.TrimPrefix(is.Body[i+5:i+j], " ")] = true
+					mk := strings.TrimPrefix(is.Body[i+5:i+j], " ")
+					if old, ok := have[mk]; !ok || old.State != "open" {
+						have[mk] = is
+					}
 				}
 			}
 		}
@@ -137,12 +165,38 @@ func (g *GitHubIssues) send(ctx context.Context, m *Message) (int, error) {
 			break
 		}
 	}
-	created := 0
+	find := func(it Item) (ghIssue, bool) {
+		if is, ok := have[marker(it)]; ok {
+			return is, true
+		}
+		is, ok := have[legacyMarker(it)]
+		return is, ok
+	}
+	comment := func(n int, text string) error {
+		return g.call(ctx, token, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", g.Repo, n), map[string]any{"body": text}, nil)
+	}
+	setState := func(n int, state string) error {
+		return g.call(ctx, token, http.MethodPatch, fmt.Sprintf("/repos/%s/issues/%d", g.Repo, n), map[string]any{"state": state}, nil)
+	}
 	for _, it := range m.New {
-		mk := marker(it)
-		if have[mk] {
+		if is, ok := find(it); ok {
+			if is.State == "open" {
+				if err := comment(is.Number, fmt.Sprintf("Seen again in Babylon scan %d after an earlier scan did not see it.", m.ScanID)); err != nil {
+					return res, err
+				}
+				res.Commented++
+				continue
+			}
+			if err := setState(is.Number, "open"); err != nil {
+				return res, err
+			}
+			if err := comment(is.Number, fmt.Sprintf("Reopened: Babylon scan %d found this again after the issue was closed.", m.ScanID)); err != nil {
+				return res, err
+			}
+			res.Reopened++
 			continue
 		}
+		mk := marker(it)
 		where := it.Host
 		if it.Port != 0 {
 			where = fmt.Sprintf("%s:%d", it.Host, it.Port)
@@ -151,17 +205,39 @@ func (g *GitHubIssues) send(ctx context.Context, m *Message) (int, error) {
 		if it.KEV {
 			kev = "\n**Known exploited (CISA KEV).**\n"
 		}
-		body := fmt.Sprintf("<!-- %s -->\n**%s** on `%s`\n%s\nFirst seen in Babylon scan %d. Run `babylon scans explain %d --finding %d` for how it was found and how sure Babylon is.\n\n_Opened by Babylon. Close this issue when fixed; a finding that is still present is not re-opened as a duplicate while this one is open._\n",
+		body := fmt.Sprintf("<!-- %s -->\n**%s** on `%s`\n%s\nFirst seen in Babylon scan %d. Run `babylon scans explain %d --finding %d` for how it was found and how sure Babylon is.\n\n_Opened by Babylon. Babylon comments here when a later scan no longer sees the finding, and reopens this issue if it comes back after being closed._\n",
 			mk, strings.ToUpper(it.Severity), clean(where), kev, m.ScanID, m.ScanID, it.ID)
 		title := fmt.Sprintf("[%s] %s: %s", strings.ToUpper(it.Severity), where, clean(it.Title))
 		if len(title) > 250 {
 			title = title[:250]
 		}
 		if err := g.call(ctx, token, http.MethodPost, "/repos/"+g.Repo+"/issues", map[string]any{"title": title, "body": body, "labels": g.Labels}, nil); err != nil {
-			return created, err
+			return res, err
 		}
-		have[mk] = true
-		created++
+		have[mk] = ghIssue{State: "open"}
+		res.Created++
 	}
-	return created, nil
+	for _, it := range m.ResolvedItems {
+		is, ok := find(it)
+		if !ok || is.State != "open" || is.Number == 0 {
+			continue
+		}
+		text := fmt.Sprintf("Not seen in Babylon scan %d. If that scan covered this host and port, the finding is fixed.", m.ScanID)
+		if g.CloseResolved {
+			text += " Closed by Babylon (close_resolved); it will be reopened if a later scan finds it again."
+		} else {
+			text += " Close this issue once you have confirmed it."
+		}
+		if err := comment(is.Number, text); err != nil {
+			return res, err
+		}
+		res.Commented++
+		if g.CloseResolved {
+			if err := setState(is.Number, "closed"); err != nil {
+				return res, err
+			}
+			res.Closed++
+		}
+	}
+	return res, nil
 }
