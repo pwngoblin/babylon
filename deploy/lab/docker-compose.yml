@@ -156,17 +156,18 @@ services:
     build: {context: ssh, dockerfile: Dockerfile.rocky, args: {BASE: "almalinux:9.1"}}
     ports: ["${LAB_SSH_ALMA_9_ADDR:-127.0.0.1}:12308:22"]
 
-  # ---- #72: Apache and nginx from the Debian/Ubuntu archives, banner "(Ubuntu)"/"(Debian)" but no package revision; sshd
-  # (audit / labpass123) gives the credentialed oracle. Apache on 1232x, nginx on 1233x, sshd on 1231x.
+  # ---- #72: Apache (with PHP), nginx and MySQL/MariaDB from the Debian/Ubuntu archives. Apache/nginx banners say
+  # "(Ubuntu)"/"(Debian)" but not the package revision; MySQL, MariaDB and Ubuntu's PHP give the whole build. sshd
+  # (audit / labpass123) gives the credentialed oracle. sshd 1231x, Apache 1232x, nginx 1233x, database 1234x.
   web-ubuntu:            # current jammy packages: every CVE that upstream matching reports is fixed by a package update
-    build: {context: webdistro, args: {BASE: "ubuntu:22.04"}}
-    ports: ["127.0.0.1:12311:22", "127.0.0.1:12321:80", "127.0.0.1:12331:8080"]
+    build: {context: webdistro, args: {BASE: "ubuntu:22.04", DB: mysql-server}}
+    ports: ["127.0.0.1:12311:22", "127.0.0.1:12321:80", "127.0.0.1:12331:8080", "127.0.0.1:12341:3306"]
   web-debian:            # current bookworm packages
-    build: {context: webdistro, args: {BASE: "debian:12"}}
-    ports: ["127.0.0.1:12312:22", "127.0.0.1:12322:80", "127.0.0.1:12332:8080"]
-  web-debian-old:        # bookworm as installed on 2023-09-04 (snapshot.debian.org): Apache 2.4.57-2, really vulnerable
-    build: {context: webdistro, args: {BASE: "debian:bookworm-20230904", SNAPSHOT: "20230904T000000Z"}}
-    ports: ["127.0.0.1:12313:22", "127.0.0.1:12323:80", "127.0.0.1:12333:8080"]
+    build: {context: webdistro, args: {BASE: "debian:12", DB: mariadb-server}}
+    ports: ["127.0.0.1:12312:22", "127.0.0.1:12322:80", "127.0.0.1:12332:8080", "127.0.0.1:12342:3306"]
+  web-debian-old:        # bookworm as installed on 2023-09-04 (snapshot.debian.org): Apache 2.4.57-2, PHP 8.2.7, MariaDB 10.11.3-1
+    build: {context: webdistro, args: {BASE: "debian:bookworm-20230904", SNAPSHOT: "20230904T000000Z", DB: mariadb-server}}
+    ports: ["127.0.0.1:12313:22", "127.0.0.1:12323:80", "127.0.0.1:12333:8080", "127.0.0.1:12343:3306"]
 
   tomcat-ajp:            # Tomcat 8.5.50: AJP connector open on all interfaces (Ghostcat precondition) and end-of-life 8.5
     image: tomcat:8.5.50-jdk8
