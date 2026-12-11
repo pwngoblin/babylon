@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -302,6 +303,30 @@ func TestNucleiStalledTemplateIsIsolatedSkippedAndReported(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the skip must be visible in coverage: %+v", runs)
+	}
+}
+
+// Found on the lab: one template that never finishes against one server (akamai-s3-cache-poisoning on CouchDB) sat in
+// a full batch, and the job gave up one halving before isolating it, dropping every later template. The worst case is
+// the culprit first in a full batch: every halving then keeps it, so every halving stalls.
+func TestNucleiIsolatesAStuckTemplateInAFullBatch(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows: fake nuclei is a shell script; the Windows pipeline is verified by hand, see docs/known-issues.md")
+	}
+	stallingNuclei(t, false)
+	st, id, res := setup(t, policy.TemplateBasic)
+	rt := newNucleiRuntime(st, res, Options{NucleiDir: t.TempDir(), NucleiRate: 100, NucleiTimeout: time.Second})
+	job := stallJob(t, st, id)
+	tpls := []string{"http/hang.yaml"}
+	for i := 1; i < nucleiBatchSize+10; i++ {
+		tpls = append(tpls, fmt.Sprintf("http/t%03d.yaml", i))
+	}
+	if err := rt.run(context.Background(), job, tpls, false); err != nil {
+		t.Fatalf("one stuck template in a full batch must be isolated, not end the job: %v", err)
+	}
+	b, _ := os.ReadFile(filepath.Join(job.RawDir, "stalled-templates.txt"))
+	if strings.TrimSpace(string(b)) != "http/hang.yaml" {
+		t.Errorf("skipped = %q", b)
 	}
 }
 

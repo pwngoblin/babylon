@@ -3,8 +3,8 @@
 A free vulnerability scanner for your own network. Latest release: [v0.1.1](https://github.com/pwngoblin/babylon/releases/latest) (binaries for macOS, Linux and Windows, with checksums, SBOM and signature). Think Nessus, but open source, runs on your laptop, and keeps everything local.
 
 <!-- progress:start -->
-**Progress toward a Nessus-class scanner: 68%**  
-`█████████████░░░░░░░` 68%  
+**Progress toward a Nessus-class scanner: 69%**  
+`█████████████░░░░░░░` 69%  
 Our own weighted estimate, capped by what is measured; see [how it is scored](docs/roadmap/PROGRESS.md).
 <!-- progress:end -->
 

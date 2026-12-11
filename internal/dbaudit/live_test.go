@@ -20,7 +20,8 @@ func labUp(t *testing.T, addr string) (string, int) {
 	t.Helper()
 	c, err := net.DialTimeout("tcp", addr, time.Second)
 	if err != nil {
-		t.Skipf("%s not reachable: start the lab with `babylon lab up`", addr)
+		t.Skipf("%s not reachable: start the lab with `babylon lab up` (Oracle and SQL Server: add "+
+			"`docker compose -p babylon-lab -f deploy/lab/docker-compose.yml --profile audit up -d`)", addr)
 	}
 	c.Close()
 	h, p, _ := net.SplitHostPort(addr)

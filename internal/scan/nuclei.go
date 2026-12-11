@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/bits"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -324,13 +325,18 @@ func (n *nucleiRuntime) handleScan(ctx context.Context, job store.Job) error {
 // indefinitely, and one stuck process must not hold a whole scan for 45 minutes.
 const nucleiBatchSize = 100
 
-// maxStallBudget caps the time one job may spend waiting on stalled batches,
-// however the stalls are spread: a few bad templates are isolated, but a tool
-// that keeps stalling must not be bisected for an hour.
+// maxStallBudget is the least time one job may spend isolating one stuck template. Isolating it in a full batch takes
+// one stall per halving (about 8 for 100 templates), so the budget per culprit grows to fit that (stallBudget); it was
+// a flat 5 minutes, which ran out one halving before the culprit, and the job then dropped every template after it
+// (found on the lab: akamai-s3-cache-poisoning sends 102 malformed requests that CouchDB never answers).
 const maxStallBudget = 5 * time.Minute
 
-// maxConsecutiveStalls ends a job when Nuclei keeps stalling, which means the
-// tool (not one template) is broken on this machine.
+// maxTotalStall caps the time one job spends on stalls however many culprits it isolates.
+const maxTotalStall = 30 * time.Minute
+
+// maxConsecutiveStalls ends a job when this many templates in a row stall on their own, with no batch finishing in
+// between: then the tool (not one template) is broken on this machine. Stalls while halving toward one culprit do not
+// count, since every halving that keeps the culprit stalls by design.
 const maxConsecutiveStalls = 4
 
 // run executes Nuclei over the job's targets with exactly the given templates,
@@ -380,8 +386,10 @@ func (n *nucleiRuntime) run(ctx context.Context, job store.Job, tpls []string, d
 
 type stallState struct {
 	seq         int
-	consecutive int
-	wasted      time.Duration
+	consecutive int           // templates isolated in a row with no batch finishing in between
+	stalls      int           // stalls since the last isolated template
+	wasted      time.Duration // time lost since the last isolated template
+	total       time.Duration // time lost in this job
 	skipped     []string
 }
 
@@ -397,15 +405,21 @@ func (n *nucleiRuntime) runBisect(ctx context.Context, job store.Job, root strin
 	if !errors.Is(err, berr.ErrTimeout) {
 		return err
 	}
-	st.consecutive++
-	st.wasted += time.Since(began)
-	if st.consecutive >= maxConsecutiveStalls || st.wasted >= n.stallBudget() {
+	lost := time.Since(began)
+	st.stalls++
+	st.wasted += lost
+	st.total += lost
+	if len(batch) == 1 {
+		st.consecutive++
+	}
+	if st.consecutive >= maxConsecutiveStalls || st.wasted >= n.stallBudget(len(job.Targets)) || st.total >= n.totalStallBudget() {
 		n.stuck.Store(true)
 		return orchestrator.Permanent(fmt.Errorf("nuclei stalled %d times (%s lost; last batch: %d templates%s, %d targets%s); the tool looks stuck on this machine, remaining templates were not run",
-			st.consecutive, st.wasted.Round(time.Second), len(batch), nameList(batch, 4, filepath.Base), len(job.Targets), nameList(job.Targets, 4, nil)))
+			st.stalls, st.total.Round(time.Second), len(batch), nameList(batch, 4, filepath.Base), len(job.Targets), nameList(job.Targets, 4, nil)))
 	}
 	if len(batch) == 1 {
 		st.skipped = append(st.skipped, batch[0])
+		st.stalls, st.wasted = 0, 0 // the culprit is found: the next one gets a fresh budget
 		return nil
 	}
 	h := len(batch) / 2
@@ -435,11 +449,24 @@ func nameList(items []string, max int, conv func(string) string) string {
 	return ": " + strings.Join(out, ", ")
 }
 
-func (n *nucleiRuntime) stallBudget() time.Duration {
+// stallBudget is the time one culprit may cost: one full batch deadline per halving, plus one, and never less than
+// maxStallBudget. Tests use tiny timeouts and get the same number of halvings at their scale.
+func (n *nucleiRuntime) stallBudget(targets int) time.Duration {
+	halvings := time.Duration(bits.Len(uint(nucleiBatchSize)) + 2)
 	if n.timeout > 0 && n.timeout < maxStallBudget {
-		return n.timeout * 6 // tests use tiny timeouts
+		return n.timeout * halvings
+	}
+	if b := halvings * n.batchDeadline(nucleiBatchSize, targets); b > maxStallBudget {
+		return b
 	}
 	return maxStallBudget
+}
+
+func (n *nucleiRuntime) totalStallBudget() time.Duration {
+	if n.timeout > 0 && n.timeout < maxStallBudget {
+		return n.timeout * 30
+	}
+	return maxTotalStall
 }
 
 // batchDeadline allows three times the rate-limited request time plus a fixed

@@ -17,7 +17,7 @@ scan:
   targets: [127.0.0.1]
   timing: fast-lan
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -71,6 +71,27 @@ expected:
   - {id: tftp-open, port: 69, proto: udp, title: "TFTP", min_confidence: confirmed, needs: udp-return-path, note: "Docker Desktop for Mac drops replies that come from a new source port, which TFTP always uses; enable with --has udp-return-path on a Linux Docker host"}
   - {id: snmp-public, port: 161, proto: udp, title: "SNMP", min_confidence: confirmed, needs: allow-active}
   - {id: ike-aggressive-psk, port: 500, proto: udp, title: "IKE Version 1 Aggressive Mode with Pre-Shared Key", min_confidence: confirmed, needs: allow-active}
+
+  # ---- real software for the YAML pack and API checks (#75, added 2026-12-11; each misconfiguration checked by hand first) ----
+  - {id: apache-server-status, port: 18085, title: "Apache server-status page is reachable", min_confidence: confirmed, needs: allow-active}
+  - {id: apache-server-info, port: 18085, title: "Apache server-info page is reachable", min_confidence: confirmed, needs: allow-active}
+  - {id: apache-webdav-methods, port: 18085, title: "lists PUT or DELETE", min_confidence: confirmed, needs: allow-active, note: "mod_dav on / answers OPTIONS with DELETE (PUT is offered only for resources that do not exist yet)"}
+  - {id: nginx-stub-status, port: 18086, title: "nginx stub_status page is reachable", min_confidence: confirmed, needs: allow-active}
+  - {id: nginx-basic-cleartext, port: 18086, title: "Basic credentials over unencrypted HTTP", min_confidence: confirmed, needs: allow-active}
+  - {id: prometheus-open, port: 9090, title: "Unauthenticated Prometheus API", min_confidence: confirmed, needs: allow-active}
+  - {id: alertmanager-open, port: 19093, title: "Alertmanager API is reachable", min_confidence: confirmed, needs: allow-active}
+  - {id: node-exporter-open, port: 19100, title: "node_exporter metrics are readable", min_confidence: confirmed, needs: allow-active}
+  - {id: etcd-open, port: 2379, title: "Unauthenticated etcd API", min_confidence: confirmed, needs: allow-active}
+  - {id: couchdb-admin-party, port: 5984, title: "Unauthenticated CouchDB", min_confidence: confirmed, needs: allow-active, note: "CouchDB 2.3.1 with no admin defined"}
+  - {id: traefik-api-insecure, port: 18088, title: "Traefik API and routing table", min_confidence: confirmed, needs: allow-active}
+  - {id: grafana-anonymous, port: 13001, title: "Grafana lists dashboards without login", min_confidence: confirmed, needs: allow-active}
+  - {id: nomad-no-acl, port: 14646, title: "Nomad API answers without authentication", min_confidence: confirmed, needs: allow-active}
+  - {id: echo-service, port: 7, title: "Echo service is running", min_confidence: confirmed, needs: allow-active}
+  - {id: daytime-service, port: 13, title: "Daytime service is running", min_confidence: confirmed, needs: allow-active, note: "xinetd answers '11 DEC 2026 10:16:37 UTC', which the check missed until it learned formats without a weekday"}
+  - {id: chargen-service, port: 19, title: "chargen\\) service is running", min_confidence: confirmed, needs: allow-active}
+  - {id: telnet-service, port: 23, title: "Cleartext Telnet Service", min_confidence: confirmed}
+  - {id: java-rmi-registry, port: 1099, title: "Java RMI registry accepts connections", min_confidence: confirmed, needs: allow-active}
+  - {id: jdwp-open, port: 5005, title: "Java Debug Wire Protocol is reachable", min_confidence: confirmed, needs: allow-active}
 
 forbidden:
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}
