@@ -65,6 +65,7 @@ type xPort struct {
 		Version string   `xml:"version,attr"`
 		Extra   string   `xml:"extrainfo,attr"`
 		Tunnel  string   `xml:"tunnel,attr"`
+		FP      string   `xml:"servicefp,attr"`
 		CPEs    []string `xml:"cpe"`
 	} `xml:"service"`
 	Scripts []xScript `xml:"script"`
@@ -184,6 +185,7 @@ func convertHost(x xHost) (model.Host, error) {
 			Name: xp.Service.Name, Product: xp.Service.Product, Version: xp.Service.Version,
 			ExtraInfo: xp.Service.Extra, Tunnel: xp.Service.Tunnel, CPEs: xp.Service.CPEs,
 		}
+		identifyFromFingerprint(&p.Service, xp.Service.FP)
 		for _, s := range xp.Scripts {
 			p.Scripts = append(p.Scripts, model.Script{ID: s.ID, Output: scriptText(s)})
 			if s.ID == "banner" && p.Service.Banner == "" {
