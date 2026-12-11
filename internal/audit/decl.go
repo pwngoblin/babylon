@@ -2,6 +2,7 @@ package audit
 
 import (
 	"bytes"
+	"embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -432,21 +433,51 @@ func (r *DeclRule) evalConfig(f *Facts) Result {
 	return Result{Status: Fail, Evidence: ev}
 }
 
-// LoadDeclDir reads every *.yaml/*.yml file in dir. A missing directory is fine; a malformed file is an
-// error, so a typo can never silently remove a check. Ids are unique across files.
-func LoadDeclDir(dir string) ([]DeclRule, error) {
-	if dir == "" {
-		return nil, nil
-	}
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
+//go:embed builtin/*.yaml
+var builtinDecl embed.FS
+
+// BuiltinDecl returns the built-in declarative rules shipped with Babylon (builtin/*.yaml), parsed and fixture-tested.
+func BuiltinDecl() ([]DeclRule, error) {
+	entries, err := builtinDecl.ReadDir("builtin")
 	if err != nil {
 		return nil, err
 	}
 	var out []DeclRule
+	for _, e := range entries {
+		data, err := builtinDecl.ReadFile("builtin/" + e.Name())
+		if err != nil {
+			return nil, err
+		}
+		rules, err := ParseDecl(data, "built-in "+e.Name())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rules...)
+	}
+	return out, nil
+}
+
+// LoadDeclDir returns the built-in rules followed by every *.yaml/*.yml file in dir. A missing directory is fine; a malformed file is an
+// error, so a typo can never silently remove a check. Ids are unique across files.
+func LoadDeclDir(dir string) ([]DeclRule, error) {
+	out, err := BuiltinDecl()
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]string{}
+	for _, r := range out {
+		seen[r.ID] = "the built-in rules"
+	}
+	if dir == "" {
+		return out, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range entries {
 		ext := strings.ToLower(filepath.Ext(e.Name()))
 		if e.IsDir() || (ext != ".yaml" && ext != ".yml") {

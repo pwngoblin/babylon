@@ -48,6 +48,7 @@ type App struct {
 	DB       *dbaudit.Creds
 	HostKeys audit.HostKeyPolicy
 	SSHSudo  bool
+	Images   scan.ImageAudit // opt-in container image audit for credentialed scans
 }
 
 // Open opens (creating if needed) the data directory and database.
@@ -266,7 +267,7 @@ func (a *App) Run(ctx context.Context, id int64, forceSudo bool) (Result, error)
 			if err != nil {
 				return out, fmt.Errorf("user audit rules: %w", err)
 			}
-			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo, UserRules: userRules}
+			sopt.Audit = &scan.AuditConfig{Creds: *a.SSH, HostKeys: a.HostKeys, Sudo: a.SSHSudo, Images: a.Images, UserRules: userRules}
 		}
 		if a.DB != nil {
 			sopt.DBAudit = &scan.DBAuditConfig{Creds: *a.DB}

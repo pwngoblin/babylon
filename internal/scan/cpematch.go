@@ -75,6 +75,10 @@ func matchHost(ctx context.Context, st *store.Store, scanID int64, addr string, 
 		// A Debian/Ubuntu SSH banner names the exact package: ask the distribution's advisories instead of guessing from
 		// the upstream version.
 		fs, handled, err := bannerAdvisoryFindings(ctx, st, s)
+		if b, ok := dbBuild(s); ok && err == nil && !handled {
+			// MySQL/MariaDB handshakes name the package build: ask its distribution's advisories.
+			fs, handled, err = buildFindings(ctx, st, s, b)
+		}
 		if err == nil && !handled {
 			// Apache/nginx "(Ubuntu)" or "(Debian)": the release's advisory data settles most CVEs without the revision.
 			fs, handled, err = distroTagFindings(ctx, st, s)
@@ -231,6 +235,22 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 			// when the distribution's data has nothing): web detection seeing the same server adds nothing but guesses.
 			if !ok || parsed.Version == "" || (distroTagged(base) && tagServerCPE[parsed.Product]) {
 				continue
+			}
+			if parsed.Product == "php" {
+				// PHP from the distribution: the exact build from X-Powered-By (Ubuntu), or the server's distribution tag.
+				fs, handled, err := phpDistroFindings(ctx, st, base, parsed.Version, kb)
+				if err != nil {
+					return checked, err
+				}
+				if handled {
+					checked++
+					for _, f := range fs {
+						if err := st.RecordFinding(ctx, scanID, f); err != nil {
+							return checked, err
+						}
+					}
+					continue
+				}
 			}
 			svc := base
 			svc.Product, svc.Version, svc.CPEs = strings.ReplaceAll(parsed.Product, "_", " "), parsed.Version, []string{c}

@@ -2,7 +2,10 @@ package audit
 
 import (
 	"context"
+	"errors"
+	"io"
 	"strings"
+	"time"
 )
 
 // Opt-in privilege elevation (plan G6). Some read-only facts (sshd -T, firewall rules, socket owners)
@@ -59,4 +62,13 @@ func (s *SudoRunner) Run(ctx context.Context, cmd string) (string, error) {
 		}
 	}
 	return s.Inner.Run(ctx, cmd)
+}
+
+// Stream passes image streams straight to the inner runner: they never use sudo.
+func (s *SudoRunner) Stream(ctx context.Context, cmd string, limit int64, timeout time.Duration, fn func(io.Reader) error) error {
+	st, ok := s.Inner.(Streamer)
+	if !ok {
+		return errors.New("audit: this connection cannot stream")
+	}
+	return st.Stream(ctx, cmd, limit, timeout, fn)
 }

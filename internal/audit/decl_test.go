@@ -118,13 +118,17 @@ func TestDeclPackageUsesDistroVersionOrder(t *testing.T) {
 
 func TestDeclDirLoadFailsOnMalformedAndDuplicate(t *testing.T) {
 	dir := t.TempDir()
-	if rs, err := LoadDeclDir(filepath.Join(dir, "missing")); err != nil || rs != nil {
-		t.Fatalf("missing dir: %v %v", rs, err)
+	builtin, err := BuiltinDecl()
+	if err != nil || len(builtin) < 50 {
+		t.Fatalf("built-in rules: %d %v", len(builtin), err)
+	}
+	if rs, err := LoadDeclDir(filepath.Join(dir, "missing")); err != nil || len(rs) != len(builtin) {
+		t.Fatalf("missing dir: %d rules, %v", len(rs), err)
 	}
 	good := declWith("    kind: config\n    source: sysctl\n    key: k\n    op: eq\n    value: \"1\"\n" + okTests)
 	os.WriteFile(filepath.Join(dir, "a.yaml"), good, 0o600)
-	if rs, err := LoadDeclDir(dir); err != nil || len(rs) != 1 {
-		t.Fatalf("good: %v %v", rs, err)
+	if rs, err := LoadDeclDir(dir); err != nil || len(rs) != len(builtin)+1 {
+		t.Fatalf("good: %d %v", len(rs), err)
 	}
 	os.WriteFile(filepath.Join(dir, "b.yaml"), good, 0o600)
 	if _, err := LoadDeclDir(dir); err == nil {

@@ -26,6 +26,8 @@ type scanOptions struct {
 	deep                                                                bool
 	scanFragile, assumeUp                                               bool
 	timing                                                              string
+	auditImages                                                         bool
+	imageMaxMB                                                          int64
 	sshSudo                                                             bool
 	sshUser, sshKey, sshPassEnv, sshPassphraseEnv, sshLabel, knownHosts string
 	sshPort                                                             int
@@ -89,6 +91,8 @@ Targets are IPs, CIDRs or hostnames. Public addresses are refused unless
 	f.StringVar(&o.sshKey, "ssh-key", "", "path to an SSH private key")
 	f.StringVar(&o.sshPassEnv, "ssh-password-env", "", "name of an environment variable holding the SSH password (never pass secrets as flags)")
 	f.StringVar(&o.sshPassphraseEnv, "ssh-passphrase-env", "", "name of an environment variable holding the key passphrase")
+	f.BoolVar(&o.auditImages, "audit-images", false, "credentialed scans: also read the packages of each host's local container images (streams every image over SSH with `docker image save`; needs the docker group; never starts a container)")
+	f.Int64Var(&o.imageMaxMB, "image-max-mb", 2048, "with --audit-images: skip images larger than this many MiB")
 	f.BoolVar(&o.sshSudo, "ssh-sudo", false, "run a fixed set of read-only commands (sshd -T, firewall rules, socket owners) through passwordless `sudo -n` so a non-root login can read them")
 	f.IntVar(&o.sshPort, "ssh-port", 22, "SSH port")
 	f.StringVar(&o.sshLabel, "ssh-label", "", "label recorded with the scan to identify this credential set (default: the user name)")
@@ -132,6 +136,12 @@ func runScan(ctx context.Context, out, errw io.Writer, o scanOptions, args []str
 	if creds == nil && o.sshSudo {
 		return fmt.Errorf("--ssh-sudo needs --ssh-user")
 	}
+	if creds == nil && o.auditImages {
+		return fmt.Errorf("--audit-images needs --ssh-user")
+	}
+	if o.imageMaxMB <= 0 {
+		return fmt.Errorf("--image-max-mb must be positive")
+	}
 	if creds != nil {
 		if o.template != policy.TemplateCredentialed && o.resume == 0 {
 			return fmt.Errorf("--ssh-* options need --template %s", policy.TemplateCredentialed)
@@ -139,6 +149,7 @@ func runScan(ctx context.Context, out, errw io.Writer, o scanOptions, args []str
 		a.SSH = creds
 		a.HostKeys = audit.HostKeyPolicy{KnownHosts: o.knownHosts, TrustNew: o.trustNew}
 		a.SSHSudo = o.sshSudo
+		a.Images = scan.ImageAudit{Enabled: o.auditImages, MaxBytes: o.imageMaxMB << 20}
 	}
 	wcreds, err := o.winCreds()
 	if err != nil {

@@ -1,0 +1,905 @@
+# Built-in Linux hardening audit rules (#91). Original wording; not derived from CIS or DISA text or numbering.
+# Each rule states the COMPLIANT condition; a host that does not meet it fails. Rules read only facts the credentialed
+# audit already collects (sysctl, sshd -T, /etc/login.defs, pwquality.conf), so they cannot run anything on a host.
+# Controls are Babylon's own approximate NIST SP 800-53 mapping; PCI DSS and ISO 27001 follow from the crosswalk.
+schema: 1
+rules:
+  - id: LNX-SYS-001
+    title: "Any process may attach a debugger to other processes of the same user"
+    severity: medium
+    synopsis: "With ptrace_scope 0 a compromised program can read the memory of every other process its user runs, including SSH agents and browsers."
+    remediation: "Set kernel.yama.ptrace_scope = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-39", "NIST-800-53:AC-6"]
+    kind: config
+    source: sysctl
+    key: kernel.yama.ptrace_scope
+    op: ge
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {kernel.yama.ptrace_scope: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {kernel.yama.ptrace_scope: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-002
+    title: "Hard links to files owned by other users are allowed"
+    severity: medium
+    synopsis: "Without protected_hardlinks a user can hard-link a root-owned file into a directory a privileged program later writes to."
+    remediation: "Set fs.protected_hardlinks = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-39", "NIST-800-53:AC-6"]
+    kind: config
+    source: sysctl
+    key: fs.protected_hardlinks
+    op: eq
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {fs.protected_hardlinks: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {fs.protected_hardlinks: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-003
+    title: "Symlinks in world-writable sticky directories are followed blindly"
+    severity: medium
+    synopsis: "Without protected_symlinks, /tmp symlink races let one user redirect another user's (or root's) file writes."
+    remediation: "Set fs.protected_symlinks = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-39", "NIST-800-53:AC-6"]
+    kind: config
+    source: sysctl
+    key: fs.protected_symlinks
+    op: eq
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {fs.protected_symlinks: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {fs.protected_symlinks: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-004
+    title: "FIFOs in world-writable sticky directories are opened regardless of owner"
+    severity: low
+    synopsis: "protected_fifos 0 lets a user pre-create a FIFO in /tmp that a privileged program then opens for writing."
+    remediation: "Set fs.protected_fifos = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-39"]
+    kind: config
+    source: sysctl
+    key: fs.protected_fifos
+    op: ge
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {fs.protected_fifos: "2"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {fs.protected_fifos: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-005
+    title: "Regular files in world-writable sticky directories are opened regardless of owner"
+    severity: low
+    synopsis: "protected_regular 0 lets a user pre-create a file in /tmp that a privileged program then opens with O_CREAT."
+    remediation: "Set fs.protected_regular = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-39"]
+    kind: config
+    source: sysctl
+    key: fs.protected_regular
+    op: ge
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {fs.protected_regular: "2"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {fs.protected_regular: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-006
+    title: "Unprivileged users may load eBPF programs"
+    severity: medium
+    synopsis: "Unprivileged eBPF has been the entry point of several kernel privilege escalations; most hosts never need it."
+    remediation: "Set kernel.unprivileged_bpf_disabled = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:AC-6", "NIST-800-53:SI-16"]
+    kind: config
+    source: sysctl
+    key: kernel.unprivileged_bpf_disabled
+    op: ge
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {kernel.unprivileged_bpf_disabled: "2"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {kernel.unprivileged_bpf_disabled: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-007
+    title: "The eBPF JIT is not hardened for all users"
+    severity: low
+    synopsis: "bpf_jit_harden below 2 leaves JIT-compiled eBPF open to JIT-spraying for privileged loaders."
+    remediation: "Set net.core.bpf_jit_harden = 2 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SI-16"]
+    kind: config
+    source: sysctl
+    key: net.core.bpf_jit_harden
+    op: eq
+    value: "2"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.core.bpf_jit_harden: "2"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.core.bpf_jit_harden: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-008
+    title: "Unprivileged users can profile the kernel"
+    severity: low
+    synopsis: "perf_event_paranoid below 2 exposes kernel profiling to every user, a known source of information leaks and exploits."
+    remediation: "Set kernel.perf_event_paranoid = 2 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-4", "NIST-800-53:AC-6"]
+    kind: config
+    source: sysctl
+    key: kernel.perf_event_paranoid
+    op: ge
+    value: "2"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {kernel.perf_event_paranoid: "3"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {kernel.perf_event_paranoid: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-009
+    title: "The magic SysRq key is fully enabled"
+    severity: low
+    synopsis: "kernel.sysrq 1 lets anyone at the console (or a serial line) reboot, kill processes or dump memory without logging in."
+    remediation: "Set kernel.sysrq = 0 (or a restricted bitmask such as 176) in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:AC-6", "NIST-800-53:CM-7"]
+    kind: config
+    source: sysctl
+    key: kernel.sysrq
+    op: ne
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {kernel.sysrq: "176"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {kernel.sysrq: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-010
+    title: "Any user can make the kernel load TTY line-discipline modules"
+    severity: low
+    synopsis: "ldisc_autoload 1 lets unprivileged users pull rarely used, historically buggy line-discipline modules into the kernel."
+    remediation: "Set dev.tty.ldisc_autoload = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:AC-6"]
+    kind: config
+    source: sysctl
+    key: dev.tty.ldisc_autoload
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {dev.tty.ldisc_autoload: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {dev.tty.ldisc_autoload: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-011
+    title: "New interfaces will accept ICMP redirects"
+    severity: low
+    synopsis: "The default for interfaces brought up later still accepts redirects, so a new interface can have its routes rewritten by anyone on the link."
+    remediation: "Set net.ipv4.conf.default.accept_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.default.accept_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.default.accept_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.default.accept_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-012
+    title: "ICMP redirects from listed gateways are accepted"
+    severity: low
+    synopsis: "secure_redirects 1 still lets a host on the path (any listed gateway) rewrite this host's routes."
+    remediation: "Set net.ipv4.conf.all.secure_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.all.secure_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.all.secure_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.all.secure_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-013
+    title: "New interfaces accept ICMP redirects from listed gateways"
+    severity: low
+    synopsis: "The default for interfaces brought up later still trusts redirects from gateways."
+    remediation: "Set net.ipv4.conf.default.secure_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.default.secure_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.default.secure_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.default.secure_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-014
+    title: "New interfaces will send ICMP redirects"
+    severity: low
+    synopsis: "Only routers should send redirects; a host that does advertises routing it is not meant to do."
+    remediation: "Set net.ipv4.conf.default.send_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.default.send_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.default.send_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.default.send_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-015
+    title: "New interfaces accept source-routed packets"
+    severity: medium
+    synopsis: "Source routing lets a sender choose the path, which bypasses filtering that relies on topology."
+    remediation: "Set net.ipv4.conf.default.accept_source_route = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.default.accept_source_route
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.default.accept_source_route: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.default.accept_source_route: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-016
+    title: "Reverse-path filtering is off"
+    severity: low
+    synopsis: "Without rp_filter the host accepts packets whose source address could not have arrived on that interface, which helps spoofing."
+    remediation: "Set net.ipv4.conf.all.rp_filter = 1 or 2 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7", "NIST-800-53:SC-5"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.all.rp_filter
+    op: in
+    values: ["1", "2"]
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.all.rp_filter: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.all.rp_filter: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-017
+    title: "Packets with impossible source addresses are not logged"
+    severity: low
+    synopsis: "Martian packets are a sign of spoofing or misrouting; without log_martians they are dropped silently."
+    remediation: "Set net.ipv4.conf.all.log_martians = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:AU-12", "NIST-800-53:SI-4"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.conf.all.log_martians
+    op: eq
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.conf.all.log_martians: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.conf.all.log_martians: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-018
+    title: "The host answers broadcast pings"
+    severity: low
+    synopsis: "Answering broadcast echo requests makes the host an amplifier in smurf-style floods."
+    remediation: "Set net.ipv4.icmp_echo_ignore_broadcasts = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-5"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.icmp_echo_ignore_broadcasts
+    op: eq
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.icmp_echo_ignore_broadcasts: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.icmp_echo_ignore_broadcasts: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-019
+    title: "Bogus ICMP error responses are logged"
+    severity: info
+    synopsis: "Logging malformed ICMP error replies lets a remote sender fill the kernel log."
+    remediation: "Set net.ipv4.icmp_ignore_bogus_error_responses = 1 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-5", "NIST-800-53:AU-4"]
+    kind: config
+    source: sysctl
+    key: net.ipv4.icmp_ignore_bogus_error_responses
+    op: eq
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv4.icmp_ignore_bogus_error_responses: "1"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv4.icmp_ignore_bogus_error_responses: "0"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-020
+    title: "IPv6 router advertisements are accepted"
+    severity: low
+    synopsis: "A host that accepts router advertisements takes its IPv6 default route from anyone on the link (rogue RA)."
+    remediation: "Set net.ipv6.conf.all.accept_ra = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`. Keep it at 1 only on hosts that get their IPv6 address by SLAAC on a trusted link."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv6.conf.all.accept_ra
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv6.conf.all.accept_ra: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv6.conf.all.accept_ra: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-021
+    title: "IPv6 ICMP redirects are accepted"
+    severity: low
+    synopsis: "IPv6 redirects let anyone on the link rewrite this host's routes."
+    remediation: "Set net.ipv6.conf.all.accept_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv6.conf.all.accept_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv6.conf.all.accept_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv6.conf.all.accept_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-022
+    title: "New interfaces accept IPv6 ICMP redirects"
+    severity: low
+    synopsis: "The default for interfaces brought up later still accepts IPv6 redirects."
+    remediation: "Set net.ipv6.conf.default.accept_redirects = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv6.conf.default.accept_redirects
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv6.conf.default.accept_redirects: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv6.conf.default.accept_redirects: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-023
+    title: "IPv6 source-routed packets are accepted"
+    severity: medium
+    synopsis: "IPv6 routing headers let a sender choose the path and bypass topology-based filtering."
+    remediation: "Set net.ipv6.conf.all.accept_source_route = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`."
+    controls: ["NIST-800-53:SC-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv6.conf.all.accept_source_route
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv6.conf.all.accept_source_route: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv6.conf.all.accept_source_route: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SYS-024
+    title: "The host forwards IPv6 traffic"
+    severity: medium
+    synopsis: "IPv6 forwarding turns the host into a router, which is often overlooked when only IPv4 forwarding is checked."
+    remediation: "Set net.ipv6.conf.all.forwarding = 0 in a file under /etc/sysctl.d/ and load it with `sysctl --system`. Leave it at 1 only on hosts that are meant to route (container hosts, VPN gateways)."
+    controls: ["NIST-800-53:SC-7", "NIST-800-53:CM-7"]
+    kind: config
+    source: sysctl
+    key: net.ipv6.conf.all.forwarding
+    op: eq
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {sysctl: {net.ipv6.conf.all.forwarding: "0"}}}
+      - {name: weak, expect: fail, facts: {sysctl: {net.ipv6.conf.all.forwarding: "1"}}}
+      - {name: not collected, expect: unknown, facts: {sysctl: {}}}
+  - id: LNX-SSH-001
+    title: "SSH allows root to log in at all"
+    severity: low
+    synopsis: "Even with keys only, direct root login hides who did what and gives one stolen key full control; log in as a user and elevate."
+    remediation: "Set \"PermitRootLogin no\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AC-6", "NIST-800-53:AC-17"]
+    kind: config
+    source: sshd
+    key: permitrootlogin
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {permitrootlogin: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {permitrootlogin: ["prohibit-password"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-002
+    title: "SSH gives unauthenticated connections a long time to log in"
+    severity: low
+    synopsis: "A long LoginGraceTime lets unauthenticated connections hold sshd slots, which helps connection-exhaustion attacks."
+    remediation: "Set \"LoginGraceTime 60\" (or less) in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AC-12", "NIST-800-53:SC-5"]
+    kind: config
+    source: sshd
+    key: logingracetime
+    op: le
+    value: "60"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {logingracetime: ["30"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {logingracetime: ["120"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-003
+    title: "SSH allows many sessions per connection"
+    severity: info
+    synopsis: "One authenticated connection can multiplex many shells; a low MaxSessions limits what one stolen connection can do in parallel."
+    remediation: "Set \"MaxSessions 4\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AC-10"]
+    kind: config
+    source: sshd
+    key: maxsessions
+    op: le
+    value: "4"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {maxsessions: ["2"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {maxsessions: ["10"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-004
+    title: "SSH logs too little to audit logins"
+    severity: low
+    synopsis: "A LogLevel below INFO drops the records of who logged in; VERBOSE also records the key fingerprint used."
+    remediation: "Set \"LogLevel VERBOSE\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AU-2", "NIST-800-53:AU-3"]
+    kind: config
+    source: sshd
+    key: loglevel
+    op: in
+    values: ["INFO", "VERBOSE"]
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {loglevel: ["VERBOSE"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {loglevel: ["QUIET"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-005
+    title: "SSH shows no warning banner before login"
+    severity: info
+    synopsis: "A pre-login notice states that the system is private and monitored, which some policies and jurisdictions require."
+    remediation: "Write the notice to /etc/issue.net and set \"Banner /etc/issue.net\" in /etc/ssh/sshd_config."
+    controls: ["NIST-800-53:AC-8"]
+    kind: config
+    source: sshd
+    key: banner
+    op: ne
+    value: "none"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {banner: ["/etc/issue.net"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {banner: ["none"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-006
+    title: "SSH allows TCP port forwarding"
+    severity: low
+    synopsis: "Port forwarding lets any SSH user tunnel into networks behind this host, past firewalls."
+    remediation: "Set \"AllowTcpForwarding no\" in /etc/ssh/sshd_config unless users need tunnels, and reload sshd."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-7"]
+    kind: config
+    source: sshd
+    key: allowtcpforwarding
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {allowtcpforwarding: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {allowtcpforwarding: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-007
+    title: "SSH allows agent forwarding"
+    severity: low
+    synopsis: "A forwarded agent can be used by anyone with root on this host to log in elsewhere as the connecting user."
+    remediation: "Set \"AllowAgentForwarding no\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:AC-6"]
+    kind: config
+    source: sshd
+    key: allowagentforwarding
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {allowagentforwarding: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {allowagentforwarding: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-008
+    title: "SSH lets remote forwards listen on all interfaces"
+    severity: medium
+    synopsis: "GatewayPorts exposes ports that users forward from their own machines to the whole network."
+    remediation: "Set \"GatewayPorts no\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-7"]
+    kind: config
+    source: sshd
+    key: gatewayports
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {gatewayports: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {gatewayports: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-009
+    title: "SSH allows tun/tap tunnelling"
+    severity: medium
+    synopsis: "PermitTunnel lets an SSH user build a layer-2/3 VPN into the networks this host reaches."
+    remediation: "Set \"PermitTunnel no\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-7"]
+    kind: config
+    source: sshd
+    key: permittunnel
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {permittunnel: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {permittunnel: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-010
+    title: "SSH allows Unix-socket forwarding"
+    severity: low
+    synopsis: "Unix-socket forwarding lets a user reach local sockets (Docker, databases) through the SSH connection."
+    remediation: "Set \"AllowStreamLocalForwarding no\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:CM-7"]
+    kind: config
+    source: sshd
+    key: allowstreamlocalforwarding
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {allowstreamlocalforwarding: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {allowstreamlocalforwarding: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-011
+    title: "SSH does not check permissions of users' key files"
+    severity: medium
+    synopsis: "With StrictModes off, sshd accepts authorized_keys files that other users can write, so one user can add keys to another's account."
+    remediation: "Set \"StrictModes yes\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AC-3", "NIST-800-53:IA-5"]
+    kind: config
+    source: sshd
+    key: strictmodes
+    op: eq
+    value: "yes"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {strictmodes: ["yes"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {strictmodes: ["no"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-012
+    title: "SSH keeps unresponsive sessions alive for many intervals"
+    severity: info
+    synopsis: "A high ClientAliveCountMax multiplies the idle timeout, so abandoned sessions stay open longer."
+    remediation: "Set \"ClientAliveCountMax 3\" (or less) in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-10", "NIST-800-53:AC-12"]
+    kind: config
+    source: sshd
+    key: clientalivecountmax
+    op: le
+    value: "3"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {clientalivecountmax: ["2"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {clientalivecountmax: ["10"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-013
+    title: "SSH does not show the previous login"
+    severity: info
+    synopsis: "Showing the last login lets a user notice a login they did not make."
+    remediation: "Set \"PrintLastLog yes\" in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:AC-9"]
+    kind: config
+    source: sshd
+    key: printlastlog
+    op: eq
+    value: "yes"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {printlastlog: ["yes"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {printlastlog: ["no"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-014
+    title: "SSH offers the 3DES cipher"
+    severity: medium
+    synopsis: "3des-cbc has a 64-bit block (Sweet32) and is far slower than modern ciphers; no current client needs it."
+    remediation: "Remove 3des-cbc from the Ciphers line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: ciphers
+    op: not_contains
+    value: "3des-cbc"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {ciphers: ["chacha20-poly1305@openssh.com,aes256-gcm@openssh.com"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {ciphers: ["aes128-ctr,3des-cbc"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-015
+    title: "SSH offers AES in CBC mode (aes128-cbc)"
+    severity: low
+    synopsis: "CBC-mode SSH ciphers are open to plaintext-recovery attacks; CTR and GCM modes are not."
+    remediation: "Remove the -cbc ciphers from the Ciphers line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: ciphers
+    op: not_contains
+    value: "aes128-cbc"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {ciphers: ["aes128-ctr,aes256-gcm@openssh.com"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {ciphers: ["aes128-ctr,aes128-cbc"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-016
+    title: "SSH offers AES in CBC mode (aes256-cbc)"
+    severity: low
+    synopsis: "CBC-mode SSH ciphers are open to plaintext-recovery attacks; CTR and GCM modes are not."
+    remediation: "Remove the -cbc ciphers from the Ciphers line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: ciphers
+    op: not_contains
+    value: "aes256-cbc"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {ciphers: ["aes256-ctr"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {ciphers: ["aes256-ctr,aes256-cbc"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-017
+    title: "SSH offers the HMAC-MD5 integrity algorithm"
+    severity: medium
+    synopsis: "MD5-based MACs are obsolete; offering them lets a downgrade pick a weak integrity check."
+    remediation: "Remove hmac-md5 variants from the MACs line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: macs
+    op: not_contains
+    value: "hmac-md5"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {macs: ["hmac-sha2-256-etm@openssh.com"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {macs: ["hmac-sha2-256,hmac-md5"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-018
+    title: "SSH offers a 64-bit MAC (umac-64)"
+    severity: low
+    synopsis: "A 64-bit tag is short enough that forgery becomes practical over long sessions."
+    remediation: "Remove umac-64 variants from the MACs line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: macs
+    op: not_contains
+    value: "umac-64@openssh.com"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {macs: ["umac-128-etm@openssh.com"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {macs: ["umac-64@openssh.com,hmac-sha2-512"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-019
+    title: "SSH offers a truncated SHA-1 MAC"
+    severity: low
+    synopsis: "hmac-sha1-96 combines an ageing hash with a shortened tag; no current client needs it."
+    remediation: "Remove hmac-sha1-96 from the MACs line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: macs
+    op: not_contains
+    value: "hmac-sha1-96"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {macs: ["hmac-sha2-512-etm@openssh.com"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {macs: ["hmac-sha1-96"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-020
+    title: "SSH offers 1024-bit Diffie-Hellman key exchange"
+    severity: high
+    synopsis: "diffie-hellman-group1-sha1 uses a 1024-bit group that is within reach of well-resourced attackers (Logjam) and SHA-1."
+    remediation: "Remove diffie-hellman-group1-sha1 from the KexAlgorithms line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: kexalgorithms
+    op: not_contains
+    value: "diffie-hellman-group1-sha1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {kexalgorithms: ["curve25519-sha256,diffie-hellman-group16-sha512"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {kexalgorithms: ["curve25519-sha256,diffie-hellman-group1-sha1"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-021
+    title: "SSH offers SHA-1 Diffie-Hellman key exchange"
+    severity: low
+    synopsis: "diffie-hellman-group14-sha1 relies on SHA-1, which modern OpenSSH no longer offers by default."
+    remediation: "Remove diffie-hellman-group14-sha1 from the KexAlgorithms line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: kexalgorithms
+    op: not_contains
+    value: "diffie-hellman-group14-sha1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {kexalgorithms: ["curve25519-sha256"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {kexalgorithms: ["diffie-hellman-group14-sha1"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-022
+    title: "SSH offers SHA-1 group-exchange key exchange"
+    severity: low
+    synopsis: "Group exchange with SHA-1 inherits SHA-1's weakness and lets the client pick small groups."
+    remediation: "Remove diffie-hellman-group-exchange-sha1 from the KexAlgorithms line in /etc/ssh/sshd_config and reload sshd."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
+    kind: config
+    source: sshd
+    key: kexalgorithms
+    op: not_contains
+    value: "diffie-hellman-group-exchange-sha1"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {kexalgorithms: ["curve25519-sha256"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {kexalgorithms: ["diffie-hellman-group-exchange-sha1,curve25519-sha256"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-023
+    title: "SSH offers DSA host keys"
+    severity: medium
+    synopsis: "DSA keys are limited to 1024 bits and need a perfect random source per signature; OpenSSH dropped them."
+    remediation: "Remove ssh-dss from HostKeyAlgorithms and delete the HostKey line for ssh_host_dsa_key in /etc/ssh/sshd_config."
+    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13", "NIST-800-53:IA-3"]
+    kind: config
+    source: sshd
+    key: hostkeyalgorithms
+    op: not_contains
+    value: "ssh-dss"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {hostkeyalgorithms: ["ssh-ed25519,rsa-sha2-512"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {hostkeyalgorithms: ["ssh-ed25519,ssh-dss"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-SSH-024
+    title: "SSH accepts Kerberos passwords"
+    severity: info
+    synopsis: "Kerberos password authentication is rarely used and adds an authentication path that must be secured too."
+    remediation: "Set \"KerberosAuthentication no\" in /etc/ssh/sshd_config unless the host is in a Kerberos realm."
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:IA-2"]
+    kind: config
+    source: sshd
+    key: kerberosauthentication
+    op: eq
+    value: "no"
+    tests:
+      - {name: compliant, expect: pass, facts: {sshd: {kerberosauthentication: ["no"]}}}
+      - {name: weak, expect: fail, facts: {sshd: {kerberosauthentication: ["yes"]}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-001
+    title: "Passwords can be changed back immediately"
+    severity: low
+    synopsis: "With PASS_MIN_DAYS 0 a user forced to change a password can cycle straight back to the old one."
+    remediation: "Set PASS_MIN_DAYS 1 in /etc/login.defs (and `chage -m 1` for existing accounts)."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: login_defs
+    key: PASS_MIN_DAYS
+    op: ge
+    value: "1"
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {PASS_MIN_DAYS: "1"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {PASS_MIN_DAYS: "0"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-002
+    title: "Users get little warning before a password expires"
+    severity: info
+    synopsis: "A short PASS_WARN_AGE makes expiry a surprise, which leads to lock-outs and rushed password choices."
+    remediation: "Set PASS_WARN_AGE 7 (or more) in /etc/login.defs."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: login_defs
+    key: PASS_WARN_AGE
+    op: ge
+    value: "7"
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {PASS_WARN_AGE: "14"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {PASS_WARN_AGE: "2"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-003
+    title: "New files are readable by every user"
+    severity: low
+    synopsis: "A UMASK of 022 makes every new home-directory file world-readable unless the user changes it."
+    remediation: "Set UMASK 027 (or 077) in /etc/login.defs."
+    controls: ["NIST-800-53:AC-3", "NIST-800-53:AC-6"]
+    kind: config
+    source: login_defs
+    key: UMASK
+    op: in
+    values: ["027", "077"]
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {UMASK: "027"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {UMASK: "022"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-004
+    title: "Local passwords are hashed with a weak method"
+    severity: medium
+    synopsis: "MD5 or DES password hashes can be cracked quickly if /etc/shadow leaks; SHA512 and yescrypt are slow by design."
+    remediation: "Set ENCRYPT_METHOD YESCRYPT (or SHA512) in /etc/login.defs, then have users change their passwords."
+    controls: ["NIST-800-53:IA-5", "NIST-800-53:SC-28"]
+    kind: config
+    source: login_defs
+    key: ENCRYPT_METHOD
+    op: in
+    values: ["SHA512", "YESCRYPT"]
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {ENCRYPT_METHOD: "YESCRYPT"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {ENCRYPT_METHOD: "MD5"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-005
+    title: "The console login allows many attempts per session"
+    severity: info
+    synopsis: "Each login session allows LOGIN_RETRIES guesses before the connection is dropped."
+    remediation: "Set LOGIN_RETRIES 3 in /etc/login.defs."
+    controls: ["NIST-800-53:AC-7"]
+    kind: config
+    source: login_defs
+    key: LOGIN_RETRIES
+    op: le
+    value: "3"
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {LOGIN_RETRIES: "3"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {LOGIN_RETRIES: "5"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-ACC-006
+    title: "The console login waits long for a password"
+    severity: info
+    synopsis: "A long LOGIN_TIMEOUT keeps unauthenticated login prompts open."
+    remediation: "Set LOGIN_TIMEOUT 60 in /etc/login.defs."
+    controls: ["NIST-800-53:AC-12"]
+    kind: config
+    source: login_defs
+    key: LOGIN_TIMEOUT
+    op: le
+    value: "60"
+    tests:
+      - {name: compliant, expect: pass, facts: {login_defs: {LOGIN_TIMEOUT: "60"}}}
+      - {name: weak, expect: fail, facts: {login_defs: {LOGIN_TIMEOUT: "300"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-001
+    title: "New passwords may be shorter than 14 characters"
+    severity: low
+    synopsis: "Length is the strongest single factor in password strength; 14 characters is a common floor for local accounts."
+    remediation: "Set minlen = 14 in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: minlen
+    op: ge
+    value: "14"
+    tests:
+      - {name: compliant, expect: pass, facts: {pwquality: {minlen: "14"}}}
+      - {name: weak, expect: fail, facts: {pwquality: {minlen: "8"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-002
+    title: "New passwords may use a single character class"
+    severity: info
+    synopsis: "Requiring three of lower, upper, digit and symbol stops the shortest dictionary-style passwords."
+    remediation: "Set minclass = 3 in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: minclass
+    op: ge
+    value: "3"
+    tests:
+      - {name: compliant, expect: pass, facts: {pwquality: {minclass: "3"}}}
+      - {name: weak, expect: fail, facts: {pwquality: {minclass: "1"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-003
+    title: "New passwords may repeat one character many times"
+    severity: info
+    synopsis: "maxrepeat 0 (no limit) allows passwords such as aaaaaaaaaaaaaa that meet the length rule."
+    remediation: "Set maxrepeat = 3 in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: maxrepeat
+    op: in
+    values: ["1", "2", "3"]
+    tests:
+      - {name: compliant, expect: pass, facts: {pwquality: {maxrepeat: "3"}}}
+      - {name: weak, expect: fail, facts: {pwquality: {maxrepeat: "0"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-004
+    title: "New passwords are not checked against a dictionary"
+    severity: low
+    synopsis: "dictcheck 0 accepts common words and leaked passwords as long as they meet the length and class rules."
+    remediation: "Set dictcheck = 1 in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: dictcheck
+    op: ne
+    value: "0"
+    tests:
+      - {name: compliant, expect: pass, facts: {pwquality: {dictcheck: "1"}}}
+      - {name: weak, expect: fail, facts: {pwquality: {dictcheck: "0"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-005
+    title: "Password quality rules do not apply when root sets a password"
+    severity: info
+    synopsis: "Without enforce_for_root, passwords set by an administrator skip every quality rule."
+    remediation: "Add the line enforce_for_root to /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: enforce_for_root
+    op: present
+    tests:
+      - {name: set, expect: pass, facts: {pwquality: {enforce_for_root: ""}}}
+      - {name: not set, expect: fail, facts: {pwquality: {minlen: "8"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}
+  - id: LNX-PWQ-006
+    title: "A new password may differ from the old one by a few characters"
+    severity: info
+    synopsis: "A small difok allows Summer2025 to become Summer2026."
+    remediation: "Set difok = 5 in /etc/security/pwquality.conf."
+    controls: ["NIST-800-53:IA-5"]
+    kind: config
+    source: pwquality
+    key: difok
+    op: ge
+    value: "5"
+    tests:
+      - {name: compliant, expect: pass, facts: {pwquality: {difok: "8"}}}
+      - {name: weak, expect: fail, facts: {pwquality: {difok: "1"}}}
+      - {name: not collected, expect: unknown, facts: {os: ubuntu}}

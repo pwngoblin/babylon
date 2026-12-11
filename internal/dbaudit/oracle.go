@@ -63,13 +63,13 @@ func orProbe(ctx context.Context, host string, port int, service string) (string
 	err = db.PingContext(ctx)
 	switch {
 	case err == nil:
-		return "", errors.New("Oracle encryption probe: a random user name was accepted") // should never happen
+		return "", errors.New("oracle encryption probe: a random user name was accepted") // should never happen
 	case oraCode(err, 12660):
 		return orEncRequired, nil
 	case oraCode(err, 1017), oraCode(err, 28000):
 		return orEncOptional, nil
 	}
-	return "", fmt.Errorf("Oracle encryption probe: %w", err)
+	return "", fmt.Errorf("oracle encryption probe: %w", err)
 }
 
 // oraCode reports whether err carries an Oracle error number; go-ora writes some in lower case ("ora-12660").
@@ -79,7 +79,7 @@ func oraCode(err error, n int) bool {
 
 func collectOracle(ctx context.Context, host string, port int, c Creds) (*Facts, error) {
 	if c.Database == "" {
-		return nil, errors.New("Oracle needs the service name: pass --db-name (for example ORCLPDB1)")
+		return nil, errors.New("the Oracle audit needs the service name: pass --db-name (for example ORCLPDB1)")
 	}
 	mode, err := orProbe(ctx, host, port, c.Database)
 	if err != nil {
