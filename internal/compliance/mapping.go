@@ -67,7 +67,7 @@ var crosswalk = map[string][]string{
 // their own controls: in YAML.
 var builtin = map[string][]string{
 	// network and service checks
-	"consul-api-open": {"AC-3", "CM-7"}, "cassandra-unauth": {"AC-3", "IA-2"}, "amqp-anonymous": {"AC-3", "IA-2"}, "printer-raw-port": {"AC-3", "CM-7"}, "couchdb-open": {"AC-3"}, "dns-recursion": {"CM-7"}, "dns-zone-transfer": {"AC-3", "CM-7"},
+	"consul-api-open": {"AC-3", "CM-7"}, "ike-aggressive-psk": {"IA-5", "SC-13"}, "device-type": {"CM-8"}, "cassandra-unauth": {"AC-3", "IA-2"}, "amqp-anonymous": {"AC-3", "IA-2"}, "printer-raw-port": {"AC-3", "CM-7"}, "couchdb-open": {"AC-3"}, "dns-recursion": {"CM-7"}, "dns-zone-transfer": {"AC-3", "CM-7"},
 	"docker-api-open": {"AC-3", "CM-7"}, "docker-registry-open": {"AC-3"}, "elasticsearch-open": {"AC-3"},
 	"epmd-exposed": {"AC-3", "CM-7"}, "etcd-open": {"AC-3"}, "ftp-anon": {"AC-3"}, "http-hsts-missing": {"SC-8"},
 	"http-trace": {"CM-7"}, "ipmi-cipher-zero": {"IA-2"}, "jupyter-open": {"AC-3"}, "k8s-api-anonymous": {"AC-3"},

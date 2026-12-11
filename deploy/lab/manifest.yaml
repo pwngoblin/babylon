@@ -63,6 +63,7 @@ expected:
   - {id: epmd-exposed, port: 4369, title: "EPMD", min_confidence: confirmed, needs: allow-active}
   - {id: amqp-anonymous, port: 5672, title: "AMQP Broker Allows Anonymous Login", min_confidence: confirmed, needs: allow-active}
   - {id: cassandra-unauth, port: 9042, title: "Cassandra Unauthenticated Access", min_confidence: confirmed, needs: allow-active}
+  - {id: dns-zone-transfer, port: 53, title: "Zone Transfer", min_confidence: confirmed, needs: allow-active}
   - {id: ldap-anonymous-bind, port: 389, title: "LDAP server accepts anonymous", min_confidence: confirmed, needs: allow-active}
   - {id: consul-open, port: 8500, title: "consul", min_confidence: confirmed, needs: allow-active}
   - {id: rsync-modules, port: 873, title: "rsync", min_confidence: confirmed, needs: allow-active}
