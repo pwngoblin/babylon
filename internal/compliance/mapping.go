@@ -170,7 +170,7 @@ var titles = map[string]string{
 	"NIST-800-53:AC-2": "Account Management", "NIST-800-53:AC-3": "Access Enforcement", "NIST-800-53:AC-6": "Least Privilege",
 	"NIST-800-53:AC-7": "Unsuccessful Logon Attempts", "NIST-800-53:AC-12": "Session Termination", "NIST-800-53:AC-8": "System Use Notification", "NIST-800-53:AC-14": "Permitted Actions Without Identification or Authentication",
 	"NIST-800-53:AC-17": "Remote Access", "NIST-800-53:AU-2": "Event Logging", "NIST-800-53:AU-8": "Time Stamps",
-	"NIST-800-53:AU-12": "Audit Record Generation", "NIST-800-53:CM-6": "Configuration Settings", "NIST-800-53:CM-7": "Least Functionality",
+	"NIST-800-53:AU-12": "Audit Record Generation", "NIST-800-53:CM-6": "Configuration Settings", "NIST-800-53:CM-7": "Least Functionality", "NIST-800-53:CM-8": "System Component Inventory",
 	"NIST-800-53:CM-11": "User-Installed Software", "NIST-800-53:IA-2": "Identification and Authentication (Users)",
 	"NIST-800-53:IA-5": "Authenticator Management", "NIST-800-53:SR-11": "Component Authenticity", "NIST-800-53:SA-22": "Unsupported System Components",
 	"NIST-800-53:SC-5": "Denial-of-Service Protection", "NIST-800-53:SC-7": "Boundary Protection", "NIST-800-53:SC-8": "Transmission Confidentiality and Integrity",
