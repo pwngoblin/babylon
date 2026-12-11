@@ -74,7 +74,12 @@ func matchHost(ctx context.Context, st *store.Store, scanID int64, addr string, 
 		assetID = s.AssetID
 		// A Debian/Ubuntu SSH banner names the exact package: ask the distribution's advisories instead of guessing from
 		// the upstream version.
-		if fs, handled, err := bannerAdvisoryFindings(ctx, st, s); err != nil {
+		fs, handled, err := bannerAdvisoryFindings(ctx, st, s)
+		if err == nil && !handled {
+			// Apache/nginx "(Ubuntu)" or "(Debian)": the release's advisory data settles most CVEs without the revision.
+			fs, handled, err = distroTagFindings(ctx, st, s)
+		}
+		if err != nil {
 			return err
 		} else if handled {
 			for _, f := range fs {
@@ -222,7 +227,9 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 		}
 		for _, c := range cpes {
 			parsed, ok := intel.ParseCPE(c)
-			if !ok || parsed.Version == "" {
+			// A distribution-tagged Apache/nginx is matched on the service itself (distroTagFindings, or upstream matching
+			// when the distribution's data has nothing): web detection seeing the same server adds nothing but guesses.
+			if !ok || parsed.Version == "" || (distroTagged(base) && tagServerCPE[parsed.Product]) {
 				continue
 			}
 			svc := base

@@ -32,9 +32,9 @@ The Windows CI job builds, vets and runs the tests on a real Windows runner and 
 every run since 2026-12-01. Two problems listed here earlier are fixed: the process-group kill test now uses native tools
 (`cmd` and `ping`) and passes in about a second, and the pinned-host-key permission assertion is unix-only.
 
+The scan pipeline tests used `#!/bin/sh` scripts as stand-ins for `nmap` and `nuclei` and were skipped on Windows. Since
+2026-12-11 (#55) the stand-ins are a small Go program (`internal/testutil/faketool`), built once per test run and installed
+under the tool's name, so those tests run on Windows too.
+
 What is still not proven on Windows:
-- The scan pipeline tests use `#!/bin/sh` scripts as stand-ins for `nmap` and `nuclei`, so about a dozen tests are skipped
-  there (`t.Skip("Windows: fake ... is a shell script")` in `internal/scan`, `internal/cli` and `internal/web`). A green
-  Windows job therefore means "builds, and everything except the nmap/nuclei pipeline passes". The fix is to replace the
-  scripts with a Go helper (the test binary re-executed under the tool's name).
 - The Windows binary has never scanned a real network, and the WinRM audit has never run against a real Windows host.
