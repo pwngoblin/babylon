@@ -151,6 +151,11 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 			if !exists {
 				h = &Hit{CVE: r.CVE, Description: r.Description, CVSS: r.CVSS, Vector: r.Vector,
 					Vendor: c[0], Product: c[1], Version: t.version, Confidence: conf, Caveat: caveat}
+				if bd := distroBound(t.version, r.Match, r.Description); bd != "" {
+					h.Basis, h.Confidence = "distro-package", "tentative"
+					h.Caveat = strings.TrimSpace(h.Caveat + " NVD bounds this CVE by a distribution's package version (" + bd +
+						"), and the description names a distribution: it may concern that distribution's package only, not the upstream release.")
+				}
 				if vendorOnly {
 					h.Basis = "vendor-cna"
 					h.Confidence = "tentative"
@@ -162,6 +167,8 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 					}
 				}
 				byCVE[r.CVE] = h
+			} else if h.Basis == "distro-package" && distroBound(t.version, r.Match, r.Description) == "" {
+				h.Basis, h.Confidence, h.Caveat = "", conf, caveat // an upstream range includes the version too
 			}
 			h.Range = describeRange(r.Match)
 			if fx := fixedIn(r.Match); fx != "" && (h.FixedIn == "" || Compare(fx, h.FixedIn) > 0) {
@@ -287,6 +294,28 @@ func describeRange(m store.CPEMatch) string {
 }
 
 func fixedIn(m store.CPEMatch) string { return m.EndExcl }
+
+// A distribution package version: a dotted upstream release followed by a packaging release ("9.0.35-3.39.1",
+// "3.3.1-1", "5.6.1-lp151.3.7"). Dates ("2022-04-29") have no dot before the dash and are handled by dateLike.
+var pkgReleaseRe = regexp.MustCompile(`^\d+(\.\d+)+[a-z0-9~+]*-[0-9a-z][0-9a-z.+~]*$`)
+
+var distroNameRe = regexp.MustCompile(`(?i)\b(open)?suse\b|\bred hat\b|\bdebian\b|\bubuntu\b|\bfedora\b|\bgentoo\b|\bmageia\b|\bamazon linux\b|\boracle linux\b|\balpine linux\b|\bcentos\b`)
+
+// distroBound returns the bound when an NVD range is written in a distribution's package versions while the
+// detected version is a plain upstream release, and the CVE's description names a distribution. CVE-2020-8022 is
+// a SUSE packaging bug that NVD bounds by "< 9.0.35-3.39.1", so upstream Tomcat 8.5.50 falls inside it. Vendors whose
+// own scheme uses a dash (Citrix "13.1-49.15") are left alone unless the description names a distribution.
+func distroBound(version string, m store.CPEMatch, description string) string {
+	if strings.Contains(version, "-") || !distroNameRe.MatchString(description) {
+		return ""
+	}
+	for _, b := range []string{m.Exact, m.StartIncl, m.StartExcl, m.EndIncl, m.EndExcl} {
+		if b != "" && pkgReleaseRe.MatchString(strings.ToLower(b)) {
+			return b
+		}
+	}
+	return ""
+}
 
 // vendorNarrowNote is the caveat on an NVD match that the vendor's own advisory range excludes.
 const vendorNarrowNote = "NVD's configuration includes this version, but the vendor's own advisory range does not: the two sources disagree, so this is reported as a possibility."
