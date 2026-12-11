@@ -17,6 +17,7 @@ Third oracle (matches neither source can judge): hand verdicts in hand_verdicts.
 CVE/product/version, each with the vendor source it was read from:
   hand-consistent / hand-inconsistent   counted as decided; a hand-inconsistent match is listed for the matcher to fix
 Usage: precision.py [--fail-on-inconsistent] [--list-undecided] <babylon-report.json> [babylon.db]
+       precision.py --self-test   (the description parser against measured phrasings; no report needed)
 Exit 1 with --fail-on-inconsistent when any match is inconsistent by the description (a regression gate for false positives).
 CNA-range disagreements are reported but never fail the run.
 """
@@ -31,8 +32,9 @@ if os.path.exists(_hv_path):
     for e in json.load(open(_hv_path))["verdicts"]:
         assert e["verdict"] in ("consistent", "inconsistent") and e.get("source"), e
         hand[(e["cve"], e["product"], e["version"])] = e
-report = json.load(open(args[0]))
-db = sqlite3.connect(args[1] if len(args) > 1 else os.path.expanduser("~/.babylon/babylon.db"))
+self_test = "--self-test" in sys.argv
+report = None if self_test else json.load(open(args[0]))
+db = None if self_test else sqlite3.connect(args[1] if len(args) > 1 else os.path.expanduser("~/.babylon/babylon.db"))
 
 def vt(s):
     m = re.match(r"(\d+(?:\.\d+)*)", s.strip())
@@ -43,7 +45,7 @@ def cmp(a, b):
     return (a > b) - (a < b)
 
 VER = r"v?(\d+(?:\.\d+)+(?:[a-z]\d*)?(?:-?(?:r|rc|p|beta|alpha)\d+)?)"
-BRANCH = r"(\d+(?:\.\d+)*)\.[xX*]"
+BRANCH = r"(\d+(?:\.\d+)*)(?:\.[xX*])+"  # "4.5.x", also "4.x.x"
 
 def clauses(desc):
     out = []
@@ -52,22 +54,27 @@ def clauses(desc):
     for m in re.finditer(BRANCH + r"\s+(?:versions?\s+)?(?:before|prior to|earlier than)\s+" + VER, d):
         out.append(("before", vt(m.group(2)), vt(m.group(1)), None))
     # "from S before F" / "S before F"
-    for m in re.finditer(r"(?:from|starting (?:with|from|at)|beginning with|in)\s+(?:versions?\s+)?" + VER + r"\s+(?:and\s+)?(?:up to but not including|before|prior to|until)\s+" + VER, d):
+    # ("In versions 5.3 until 9.0.3", "in samba 4.0.0 before samba 4.9.15": a product name may stand before each version)
+    for m in re.finditer(r"(?i)\b(?:from|starting (?:with|from|at)|beginning with|in)\s+(?:versions?\s+)?(?:[a-z][\w/-]*\s+){0,2}?" + VER + r"\s+(?:and\s+)?(?:up to but not including|before|prior to|until)\s+(?:versions?\s+)?(?:[a-z][\w/-]*\s+){0,2}?" + VER, d):
         out.append(("range", vt(m.group(2)), None, vt(m.group(1))))
     # "S through T" / "S to T" / "S up to T"
     for m in re.finditer(VER + r"\s+(?:through(?: to)?|to|up to(?: and including)?)\s+" + VER, d):
         out.append(("through_range", vt(m.group(2)), None, vt(m.group(1))))
     # plain "before F", "prior to F", "earlier than F", also with the product named in between ("Prior to Apache HTTP
     # Server 2.4.55"). The lookbehind skips branch phrases ("2.4.x before"), not words ending in x ("NGINX before").
-    for m in re.finditer(r"(?<!\.[xX*]\s)(?:[Bb]efore|[Pp]rior to|[Ee]arlier than)\s+(?:versions?\s+)?(?:[A-Z][\w/.-]*\s+){0,4}?" + VER, d):
+    for m in re.finditer(r"(?<!\.[xX*]\s)(?:[Bb]efore|[Pp]rior to|[Ee]arlier than)\s+(?:versions?\s+)?(?:[A-Za-z][\w/.-]*\s+){0,4}?" + VER, d):
         out.append(("before", vt(m.group(1)), None, None))
     # hyphenated inclusive ranges: "2.4.0-2.4.39", "Affected 2.4.18-2.4.30,2.4.33"
     for m in re.finditer(r"(?<![\w.])" + VER + r"\s?-\s?" + VER + r"(?![\w.])", d):
         out.append(("through_range", vt(m.group(2)), None, vt(m.group(1))))
     # list continuation: "before 8.0.3, 7.4.5, 7.2.10, and 6.2.19" / "before versions 1.23.2 and 1.22.1": each is a fixed version of its branch
-    for m in re.finditer(r"(?:before|prior to)\s+(?:versions?\s+)?" + VER + r"((?:\s*(?:,|and|or)\s*" + VER + r")+)", d):
-        for n in re.finditer(VER, m.group(2)):
-            out.append(("before", vt(n.group(1)), vt(n.group(1))[:2], None))
+    # The product name may repeat ("before samba 4.4.16, samba 4.5.14 and samba 4.6.8"). A version on a branch the list
+    # does not name is affected when it is below the highest fixed version: "prior to 7.5.16 and 8.5.3" leaves 8.2 unfixed.
+    for m in re.finditer(r"(?i)(?:before|prior to)\s+(?:versions?\s+)?(?:[a-z][\w/-]*\s+)?" + VER + r"((?:\s*(?:,|and|or)\s*(?:[a-z][\w/-]*\s+)?" + VER + r")+)", d):
+        bounds = [vt(m.group(1))] + [vt(n.group(1)) for n in re.finditer(VER, m.group(2))]
+        for b in bounds:
+            out.append(("before", b, b[:2], None))
+        out.append(("list", tuple(bounds), None, None))
     for m in re.finditer(r"fixed in\s+(?:[A-Za-z]+\s+){0,4}?" + VER, d):
         out.append(("before", vt(m.group(1)), None, None))
     # "through T", "up to T", "<= T", "T and earlier"
@@ -75,6 +82,8 @@ def clauses(desc):
         out.append(("through", vt(m.group(1)), None, None))
     for m in re.finditer(VER + r"\s+and (?:earlier|prior|below|before)", d):
         out.append(("through", vt(m.group(1)), None, None))
+    for m in re.finditer(r"(?i)(?:from\s+)?" + VER + r"\s+(?:onwards|and (?:later|above|newer))", d):
+        out.append(("from", vt(m.group(1)), None, None))
     if re.search(r"\ball versions\b|\bevery version\b", d):
         out.append(("all", None, None, None))
     return [c for c in out if c[0] == "all" or c[1]]
@@ -99,10 +108,24 @@ def verdict(desc, ver):
             continue
         if lower and cmp(v, lower) < 0:
             continue
+        if kind == "list":
+            same = [b for b in bound if b[:2] == v[:2]]
+            if same:
+                if cmp(v, same[0]) < 0: return "consistent"
+            elif cmp(v, max(bound)) < 0:
+                return "consistent"
+            continue
+        if kind == "from":
+            if cmp(v, bound) >= 0: return "consistent"
+            continue
         if kind in ("before", "range"):
             if cmp(v, bound) < 0: return "consistent"
         elif cmp(v, bound) <= 0:
             return "consistent"
+    # the version is named, but as the fixed version of a "before" statement: that is the opposite of affected
+    for kind, bound, branch, lower in cs:
+        if (kind in ("before", "range") and cmp(v, bound) == 0) or (kind == "list" and any(cmp(v, b) == 0 for b in bound)):
+            return "inconsistent"
     return "mentioned" if mentions(desc, v) else "inconsistent"
 
 
@@ -139,6 +162,28 @@ def second_oracle(cve, vendor_product, ver, from_nvd):
     if not judged:
         return None
     return "cna-consistent" if any(judged) else "cna-inconsistent"
+
+# Phrasings measured on real CVE descriptions (Vulhub baseline, 2026-12-11): (description, version, verdict).
+SELF_TEST = [
+    ("All Samba versions 4.x.x before 4.9.17, 4.10.x before 4.10.11 and 4.11.x before 4.11.3 have an issue", "4.6.3", "consistent"),
+    ("All Samba versions 4.x.x before 4.9.17, 4.10.x before 4.10.11", "4.9.17", "inconsistent"),
+    ("A flaw was found in samba 4.0.0 before samba 4.9.15 and samba 4.10.x before 4.10.10.", "4.6.3", "consistent"),
+    ("the samba client before samba 4.4.16, samba 4.5.14 and samba 4.6.8 used encryption", "4.6.3", "consistent"),
+    ("the samba client before samba 4.4.16, samba 4.5.14 and samba 4.6.8 used encryption", "4.6.9", "inconsistent"),
+    ("starting with version 7.4.0-beta1 and prior to versions 7.5.16 and 8.5.3 allows", "8.2.6", "consistent"),
+    ("starting with version 7.4.0-beta1 and prior to versions 7.5.16 and 8.5.3 allows", "8.5.3", "inconsistent"),
+    ("In versions 5.3 until 9.0.3, 8.5.9, 8.4.10, and 8.3.10, it is possible", "8.2.6", "consistent"),
+    ("All versions of Samba from 4.0.0 onwards are vulnerable", "4.6.3", "consistent"),
+    ("All versions of Samba from 4.0.0 onwards are vulnerable", "3.6.25", "inconsistent"),
+    ("Oracle MySQL 5.5.x before 5.5.24, and MariaDB 5.5.x before 5.5.23", "5.5.23", "consistent"),
+    ("nginx 0.5.6 through 1.13.2 are vulnerable", "1.13.3", "inconsistent"),
+]
+if self_test:
+    bad = [(d, v, w, verdict(d, v)) for d, v, w in SELF_TEST if verdict(d, v) != w]
+    for d, v, w, got in bad:
+        print(f"FAIL {v}: want {w}, got {got}: {d}")
+    print(f"self-test: {len(SELF_TEST) - len(bad)} of {len(SELF_TEST)} pass")
+    sys.exit(1 if bad else 0)
 
 rows = collections.defaultdict(lambda: collections.Counter())
 bad = []
