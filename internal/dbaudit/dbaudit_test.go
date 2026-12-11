@@ -15,8 +15,16 @@ import (
 func bptr(b bool) *bool { return &b }
 
 func TestEveryStatementIsReadOnly(t *testing.T) {
-	forbidden := regexp.MustCompile(`(?i)\b(insert|update|delete|drop|alter|create|grant|revoke|truncate|set\s+(global|session|password)|call|exec|copy|load)\b`)
+	forbidden := regexp.MustCompile(`(?i)\b(insert|update|delete|drop|alter|create|grant|revoke|truncate|set\s+(global|session|password)|call|exec|execute|copy|load|merge|into|bulk|openrowset|opendatasource|openquery|reconfigure|shutdown|kill|backup|restore|dbcc)\b|\b(xp|sp)_\w+`)
+	literal := regexp.MustCompile(`'[^']*'`) // option names such as 'xp_cmdshell' are data, not calls
+	for _, bad := range []string{"EXEC xp_cmdshell 'dir'", "SELECT * INTO t FROM sys.objects", "SELECT * FROM OPENROWSET('a','b','c')",
+		"SELECT 1; sp_configure 'xp_cmdshell', 1", "SELECT 1; RECONFIGURE", "SELECT 1; SHUTDOWN"} {
+		if !forbidden.MatchString(literal.ReplaceAllString(bad, "''")) {
+			t.Fatalf("the guard misses %q", bad)
+		}
+	}
 	for _, q := range Statements() {
+		q := literal.ReplaceAllString(q, "''")
 		first := strings.ToUpper(strings.Fields(q)[0])
 		if first != "SELECT" && first != "SHOW" {
 			t.Errorf("statement is not a SELECT or SHOW: %s", q)
@@ -30,7 +38,7 @@ func TestEveryStatementIsReadOnly(t *testing.T) {
 func TestRuleIDsAreUniqueAndComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, r := range Rules {
-		if seen[r.ID] || r.ID == "" || r.Eval == nil || r.Title == "" || r.Synopsis == "" || (r.Engine != Postgres && r.Engine != MySQL && r.Engine != MongoDB) {
+		if seen[r.ID] || r.ID == "" || r.Eval == nil || r.Title == "" || r.Synopsis == "" || (r.Engine != Postgres && r.Engine != MySQL && r.Engine != MongoDB && r.Engine != MSSQL) {
 			t.Errorf("bad rule %+v", r)
 		}
 		seen[r.ID] = true
@@ -40,7 +48,7 @@ func TestRuleIDsAreUniqueAndComplete(t *testing.T) {
 			t.Errorf("%s: severity %q", r.ID, r.Severity)
 		}
 	}
-	if len(RulesFor(Postgres)) < 7 || len(RulesFor(MySQL)) < 7 || len(RulesFor(MongoDB)) < 5 {
+	if len(RulesFor(Postgres)) < 7 || len(RulesFor(MySQL)) < 7 || len(RulesFor(MongoDB)) < 5 || len(RulesFor(MSSQL)) < 8 {
 		t.Error("expected at least 7 rules per SQL engine and 5 for MongoDB")
 	}
 }

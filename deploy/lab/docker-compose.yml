@@ -50,6 +50,11 @@ services:
     image: mongo:4.4
     ports: ["127.0.0.1:27017:27017"]
 
+  mssql-audit:           # SQL Server 2022 with xp_cmdshell, weak logins and a second sysadmin (live tests in internal/dbaudit)
+    build: {context: mssql}
+    platform: linux/amd64
+    ports: ["127.0.0.1:1433:1433"]
+
   mongo-audit:           # MongoDB 8 with access control and TLS, for the credentialed audit (live tests in internal/dbaudit)
     build: {context: mongo}
     ports: ["127.0.0.1:27018:27017"]

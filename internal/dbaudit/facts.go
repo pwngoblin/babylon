@@ -35,6 +35,10 @@ type Account struct {
 	AuthPlugin  string
 	Locked      bool
 	Description string
+	// SQL Server.
+	BuiltinAdmin bool  // the built-in sa login (principal_id 1), whatever it is named
+	PolicyOff    bool  // CHECK_POLICY is off: no complexity, lockout or history
+	SameAsName   *bool // the password equals the login name; nil when the hash is not readable
 }
 
 // HBARule is one pg_hba.conf line.

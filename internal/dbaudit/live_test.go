@@ -12,8 +12,9 @@ import (
 
 // Live checks against the ground-truth lab (babylon lab up): PostgreSQL 11 on
 // 5432 (postgres/lab), MariaDB 10.5 on 3306 (root/lab), MongoDB 8.0 with access
-// control and TLS on 27018 (users in deploy/lab/mongo/users.js) and MongoDB 4.4
-// without either on 27017. Skipped when the lab is not running.
+// control and TLS on 27018 (users in deploy/lab/mongo/users.js), MongoDB 4.4
+// without either on 27017 and SQL Server 2022 on 1433 (deploy/lab/mssql/setup.sql).
+// Skipped when the lab is not running.
 func labUp(t *testing.T, addr string) (string, int) {
 	t.Helper()
 	c, err := net.DialTimeout("tcp", addr, time.Second)
@@ -186,6 +187,70 @@ func TestLiveMongoDBWithoutAuthOrTLS(t *testing.T) {
 	}
 	if !strings.HasPrefix(f.Version, "4.4") || f.Encrypted {
 		t.Errorf("facts: %+v", f)
+	}
+}
+
+func TestLiveSQLServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("live lab test")
+	}
+	host, port := labUp(t, "127.0.0.1:1433")
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	collect := func(user string) *Facts {
+		t.Helper()
+		f, err := Collect(ctx, MSSQL, host, port, Creds{User: user, Password: "Lab-Passw0rd!"})
+		if err != nil {
+			t.Fatalf("%s: %v", user, err)
+		}
+		return f
+	}
+	want := func(who string, r map[string]verdict.Result, w map[string]verdict.Status) {
+		t.Helper()
+		for id, st := range w {
+			if r[id].Status != st {
+				t.Errorf("%s %s: %+v, want %s", who, id, r[id], st)
+			}
+		}
+	}
+
+	f := collect("audit")
+	t.Logf("version %s encrypted=%v settings=%v errors=%v", f.Version, f.Encrypted, f.Settings, f.Errors)
+	r := results(f)
+	for id, res := range r {
+		t.Logf("%s %s %s", id, res.Status, firstLine(res.Evidence+res.Reason))
+	}
+	if !strings.HasPrefix(f.Version, "16.") || !f.Encrypted {
+		t.Fatalf("facts: %+v", f)
+	}
+	want("audit", r, map[string]verdict.Status{
+		"MS-001": verdict.Fail, "MS-002": verdict.Fail, "MS-003": verdict.Fail, "MS-004": verdict.Pass, "MS-005": verdict.Fail,
+		"MS-006": verdict.Fail, "MS-007": verdict.Fail, "MS-008": verdict.Unknown, // no CONTROL SERVER: hashes unreadable
+	})
+	if ev := r["MS-003"].Evidence; !strings.Contains(ev, "legacy") || !strings.Contains(ev, "test") || strings.Contains(ev, "ops") {
+		t.Errorf("MS-003 evidence: %s", ev)
+	}
+	if ev := r["MS-007"].Evidence; !strings.Contains(ev, "sa") || !strings.Contains(ev, "ops") || strings.Contains(ev, "NETWORK SERVICE") {
+		t.Errorf("MS-007 evidence: %s", ev)
+	}
+
+	// Without VIEW ANY DEFINITION the login sees only itself and sa: account rules must say unknown, not pass.
+	want("lowpriv", results(collect("lowpriv")), map[string]verdict.Status{
+		"MS-002": verdict.Unknown, "MS-003": verdict.Unknown, "MS-007": verdict.Unknown, "MS-008": verdict.Unknown,
+		"MS-001": verdict.Fail, "MS-005": verdict.Fail, "MS-006": verdict.Fail,
+	})
+
+	// With a sysadmin login the password comparison runs.
+	sa := results(collect("sa"))
+	want("sa", sa, map[string]verdict.Status{"MS-008": verdict.Fail})
+	if ev := sa["MS-008"].Evidence; !strings.Contains(ev, "legacy (blank)") || !strings.Contains(ev, "test (same as the name)") {
+		t.Errorf("MS-008 evidence: %s", ev)
+	}
+
+	if _, err := Collect(ctx, MSSQL, host, port, Creds{User: "audit", Password: "wrong-pw-456"}); err == nil {
+		t.Error("bad password accepted")
+	} else if strings.Contains(err.Error(), "wrong-pw-456") {
+		t.Errorf("error leaks the password: %v", err)
 	}
 }
 
