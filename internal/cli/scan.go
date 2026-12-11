@@ -228,7 +228,7 @@ type orchestratorSummary = orchestrator.Summary
 
 func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, sum orchestrator.Summary, took time.Duration, accuracy string) {
 	fmt.Fprintf(w, "\nScan %d %s in %s\n", id, sum.Status, took.Round(time.Millisecond))
-	for _, stage := range []string{scan.StageSweep, scan.StagePortscan, scan.StageNucleiDetect, scan.StageNucleiScan, scan.StageCPEMatch, scan.StageNative, scan.StageAudit} {
+	for _, stage := range []string{scan.StageSweep, scan.StagePortscan, scan.StageUDP, scan.StageNucleiDetect, scan.StageNucleiScan, scan.StageCPEMatch, scan.StageCPEMatchWeb, scan.StageNative, scan.StageAudit, scan.StageDBAudit, scan.StageWinAudit} {
 		c, ok := sum.Counts[stage]
 		if !ok {
 			continue
@@ -251,14 +251,28 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 	}
 	bg := context.WithoutCancel(ctx)
 	live, _ := st.LiveHosts(bg, id)
-	rows, _ := st.ListServices(bg, id)
+	all, _ := st.ListServices(bg, id)
+	// Only answered ports are services; open|filtered UDP ports (no reply) are counted, not listed, as in the reports.
+	var rows []store.ServiceRow
+	unanswered := 0
+	for _, r := range all {
+		if r.State == "open" {
+			rows = append(rows, r)
+		} else if r.State == "open|filtered" {
+			unanswered++
+		}
+	}
 	findings, _ := st.ListFindings(bg, id, "")
 	cov, _ := st.CheckRunCounts(bg, id)
 	fmt.Fprintf(w, "  %d live hosts, %d open services, %d findings", len(live), len(rows), len(findings))
 	if n := cov["skipped"]; n > 0 {
 		fmt.Fprintf(w, " (%d service checks skipped: see coverage)", n)
 	}
-	fmt.Fprint(w, "\n\n")
+	fmt.Fprint(w, "\n")
+	if unanswered > 0 {
+		fmt.Fprintf(w, "  %d UDP ports gave no reply (open|filtered): not listed; UDP has no handshake, so silence is not proof of a service\n", unanswered)
+	}
+	fmt.Fprint(w, "\n")
 	for _, h := range report.NoPortData(bg, st, id) {
 		fmt.Fprintf(w, "  WARNING: %s answered but no port state was recorded; a firewall may be dropping every probe. This is NOT a clean result.\n\n", h)
 	}
