@@ -382,3 +382,49 @@ func TestOpenStartNVDRangeTakesTheCNAsLowerBound(t *testing.T) {
 		t.Error("the input rows must not be modified")
 	}
 }
+
+// The real case: NVD 2.4.0 to < 2.4.69, Apache's own advisory "Affects: 2.4.68" (CVE-2026-56449). Older versions stay
+// reported but tentative; 2.4.68 itself, and CVEs without vendor ranges, are unchanged.
+func TestVendorCNARangeNarrowerThanNVDMakesTheHitTentative(t *testing.T) {
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(db)
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	if err := st.UpsertCVEs(ctx, []store.CVERecord{
+		{ID: "CVE-2026-56449", Description: "mod_proxy_html out-of-bounds write", CVSS: fl(5.3), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndExcl: "2.4.69"}}},
+		{ID: "CVE-2026-50001", Description: "no vendor ranges", CVSS: fl(5), Status: "Analyzed",
+			Matches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", StartIncl: "2.4.0", EndExcl: "2.4.69"}}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddCVEListRanges(ctx, []store.CVERecord{
+		{ID: "CVE-2026-56449", CNAMatches: []store.CPEMatch{{Vendor: "apache", Product: "http_server", Exact: "2.4.68"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	match := func(v string) map[string]Hit {
+		hits, _, err := Match(ctx, st, Service{Port: 80, Product: "Apache httpd", Version: v, OS: "Microsoft Windows Server 2019", CPEs: []string{"cpe:/a:apache:http_server:" + v}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		by := map[string]Hit{}
+		for _, h := range hits {
+			by[h.CVE] = h
+		}
+		return by
+	}
+	old := match("2.4.49")
+	if h := old["CVE-2026-56449"]; h.CVE == "" || h.Confidence != "tentative" || h.Basis != "vendor-cna-excludes" || !strings.Contains(h.Caveat, "vendor's own advisory range does not") {
+		t.Fatalf("2.4.49: %+v", h)
+	}
+	if h := old["CVE-2026-50001"]; h.Confidence == "tentative" || h.Basis != "" {
+		t.Fatalf("a CVE without vendor ranges must stay as NVD says: %+v", h)
+	}
+	if h := match("2.4.68")["CVE-2026-56449"]; h.Confidence == "tentative" || h.Basis != "" {
+		t.Fatalf("2.4.68 is inside both ranges: %+v", h)
+	}
+}
