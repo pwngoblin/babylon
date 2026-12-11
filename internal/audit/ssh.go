@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -230,6 +231,29 @@ func (s *Session) Run(ctx context.Context, cmd string) (string, error) {
 		sess.Close()
 		return out.String(), ctx.Err()
 	}
+}
+
+// Stream runs an image-save command (IsImageSave) and hands its stdout to fn. Nothing else can be streamed.
+func (s *Session) Stream(ctx context.Context, cmd string, limit int64, timeout time.Duration, fn func(io.Reader) error) error {
+	if !IsImageSave(cmd) {
+		return ErrCommandNotAllowed
+	}
+	sess, err := s.client.NewSession()
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	stdout, err := sess.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	var errb limitBuf
+	errb.max = 1 << 16
+	sess.Stderr = &errb
+	if err := sess.Start(cmd); err != nil {
+		return err
+	}
+	return runStream(ctx, stdout, &errb, limit, timeout, func() { sess.Close() }, sess.Wait, fn)
 }
 
 func (s *Session) Close() error { return s.client.Close() }

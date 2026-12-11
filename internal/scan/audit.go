@@ -31,6 +31,8 @@ type AuditConfig struct {
 	HostKeys audit.HostKeyPolicy
 	// Sudo (opt-in) lets the collector run a fixed set of read-only commands through `sudo -n`.
 	Sudo bool
+	// Images (opt-in) reads the packages of the host's local container images.
+	Images ImageAudit
 	// UserRules are declarative rules from ~/.babylon/audits, loaded and validated by the caller.
 	UserRules []audit.DeclRule
 	// Connect opens a session to a host; nil uses SSH. Tests inject a fake.
@@ -99,7 +101,7 @@ func auditStage(st *store.Store, cfg *AuditConfig, deps []string) orchestrator.S
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
-				hctx, cancel := context.WithTimeout(ctx, auditHostTO)
+				hctx, cancel := context.WithTimeout(ctx, auditHostTO+cfg.Images.budget())
 				err := auditHost(hctx, bg, st, cfg, job.ScanID, addr)
 				cancel()
 				if err != nil {
@@ -191,6 +193,13 @@ func auditHost(ctx, bg context.Context, st *store.Store, cfg *AuditConfig, scanI
 	// Application dependencies pinned by lockfiles.
 	if err := depAudit(bg, st, scanID, assetID, addr, facts); err != nil {
 		return err
+	}
+
+	// Container images (opt-in).
+	if cfg.Images.Enabled && facts.Mac == nil {
+		if err := imageAudit(ctx, bg, st, cfg.Images, scanID, assetID, addr, run, facts); err != nil {
+			return err
+		}
 	}
 
 	// Hardening rules.
