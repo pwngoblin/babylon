@@ -119,6 +119,9 @@ func TestArgsAreSafeAndExplicit(t *testing.T) {
 				t.Errorf("denied tag %q missing from -etags", d)
 			}
 		}
+		if !strings.Contains(joined, " -exclude-id "+strings.Join(policy.DeniedNucleiIDs, ",")+" ") {
+			t.Errorf("denied template ids missing from -exclude-id: %s", joined)
+		}
 		if hasLogin := strings.Contains(joined, "default-login"); hasLogin == creds {
 			t.Errorf("creds=%v but default-login excluded=%v", creds, hasLogin)
 		}
@@ -129,5 +132,11 @@ func TestArgsAreSafeAndExplicit(t *testing.T) {
 	bad := policy.NucleiConfig{Enabled: true, ExcludeTags: []string{"dos"}, ExcludeProtocols: policy.DeniedNucleiProtocols}
 	if _, err := Args(bad, "a", "b", 1); err == nil {
 		t.Error("config missing mandatory exclusions must be refused")
+	}
+	res, _ := policy.Resolve(policy.TemplateBasic, policy.Flags{})
+	noIDs := res.Nuclei
+	noIDs.ExcludeIDs = nil
+	if _, err := Args(noIDs, "a", "b", 1); err == nil || !strings.Contains(err.Error(), "template exclusion") {
+		t.Errorf("config without the template-id exclusions must be refused: %v", err)
 	}
 }

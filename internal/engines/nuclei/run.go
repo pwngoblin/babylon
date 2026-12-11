@@ -34,6 +34,7 @@ func Args(cfg policy.NucleiConfig, targetsFile, templatesFile string, ratePPS in
 		"-rl", strconv.Itoa(ratePPS),
 		"-etags", strings.Join(cfg.ExcludeTags, ","),
 		"-exclude-type", strings.Join(cfg.ExcludeProtocols, ","),
+		"-exclude-id", strings.Join(cfg.ExcludeIDs, ","),
 	}, nil
 }
 

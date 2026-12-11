@@ -77,7 +77,22 @@ var (
 // Nuclei.
 var (
 	// DeniedNucleiTags are excluded from every run (-etags).
-	DeniedNucleiTags = []string{"dos", "fuzz", "fuzzing", "intrusive", "bruteforce", "kev-bruteforce", "oast", "rce-exploit"}
+	// "poisoning" and "cache-poisoning": these templates put the scanner's response into a cache that real users are
+	// served (#150).
+	DeniedNucleiTags = []string{"dos", "fuzz", "fuzzing", "intrusive", "bruteforce", "kev-bruteforce", "oast", "rce-exploit",
+		"poisoning", "cache-poisoning"}
+
+	// DeniedNucleiIDs are templates that change the state of a shared cache but carry neither a poisoning tag nor any
+	// other denied one (most are tagged only "cache", which harmless detection templates also use). Excluded from every
+	// run, by the index and again by -exclude-id. Read from nuclei-templates on 2026-12-11 (#150).
+	DeniedNucleiIDs = []string{
+		"cache-poisoning",                     // generic: X-Forwarded-Host/-Prefix/-For into the cached answer
+		"cache-poisoning-xss",                 // the same with a script payload
+		"next-js-cache-poisoning",             // x-middleware-prefetch / x-invoke-status: caches an empty answer
+		"nextjs-middleware-cache",             // the same family
+		"nextjs-rsc-cache",                    // RSC payload cached as the page
+		"unauthenticated-varnish-cache-purge", // sends PURGE: empties the target's cache
+	}
 
 	// DefaultLoginTags are denied unless CheckDefaultCreds is set.
 	DefaultLoginTags = []string{"default-login", "default-logins"}
@@ -118,7 +133,8 @@ type NucleiConfig struct {
 	Enabled          bool
 	ExcludeTags      []string
 	ExcludeProtocols []string
-	IncludeDefault   bool // default-login templates enabled
+	ExcludeIDs       []string // template ids, -exclude-id
+	IncludeDefault   bool     // default-login templates enabled
 }
 
 // NativeConfig bounds native checks.
@@ -162,6 +178,11 @@ func (n NucleiConfig) Validate() error {
 			if !contains(n.ExcludeTags, want) {
 				return fmt.Errorf("nuclei default-login tag %q must be excluded without --check-default-creds", want)
 			}
+		}
+	}
+	for _, want := range DeniedNucleiIDs {
+		if !contains(n.ExcludeIDs, want) {
+			return fmt.Errorf("nuclei config missing mandatory template exclusion %q", want)
 		}
 	}
 	for _, want := range DeniedNucleiProtocols {

@@ -36,6 +36,11 @@ func testIndex(t *testing.T, flags policy.Flags) (*Index, []store.NucleiTemplate
 		tpl("bad/js.yaml", "high", []string{"javascript"}, []string{"redis"}, ""),
 		tpl("bad/workflow.yaml", "info", []string{"workflow"}, []string{"apache"}, ""),
 		tpl("login/apache-login.yaml", "high", []string{"http"}, []string{"default-login", "apache"}, ""),
+		// cache poisoning (#150): by tag, and by id for templates tagged only "cache" like harmless detection ones
+		tpl("bad/akamai-s3-cache-poisoning.yaml", "high", []string{"http"}, []string{"cache", "poisoning", "misconfig", "apache"}, ""),
+		tpl("bad/wp-cve-cache-poisoning.yaml", "high", []string{"http"}, []string{"cve", "cache-poisoning", "apache"}, ""),
+		{Path: "bad/generic-cache-poisoning.yaml", ID: "cache-poisoning", Severity: "high", Protocols: []string{"http"}, Tags: []string{"cache", "generic", "misconfig"}},
+		{Path: "bad/varnish-purge.yaml", ID: "unauthenticated-varnish-cache-purge", Severity: "medium", Protocols: []string{"http"}, Tags: []string{"misconfig", "cache", "varnish"}},
 	}
 	res, err := policy.Resolve(policy.TemplateBasic, flags)
 	if err != nil {
@@ -52,14 +57,15 @@ func TestDenyListedTemplatesAreUnreachable(t *testing.T) {
 	ix, _ := testIndex(t, policy.Flags{})
 	denied := map[string]bool{}
 	for _, p := range []string{"bad/dos.yaml", "bad/fuzz.yaml", "bad/intrusive.yaml", "bad/oast.yaml", "bad/bruteforce.yaml",
-		"bad/headless.yaml", "bad/code.yaml", "bad/js.yaml", "bad/workflow.yaml", "login/apache-login.yaml"} {
+		"bad/headless.yaml", "bad/code.yaml", "bad/js.yaml", "bad/workflow.yaml", "login/apache-login.yaml",
+		"bad/akamai-s3-cache-poisoning.yaml", "bad/wp-cve-cache-poisoning.yaml", "bad/generic-cache-poisoning.yaml", "bad/varnish-purge.yaml"} {
 		denied[p] = true
 	}
 	// Try every selection entry point with every token that matches them.
 	deep := Profile{GenericTags: []string{"misconfig"}, DetectTags: []string{"tech"}, AllSafe: true}
 	sets := [][]string{
 		// deep mode runs every policy-allowed template, and still must not reach a denied one
-		all(ix, "http", []string{"apache", "nginx"}, deep),
+		all(ix, "http", []string{"apache", "nginx", "cache", "varnish", "akamai"}, deep),
 		all(ix, "net", []string{"redis", "vsftpd"}, deep),
 		ix.Detect(Profile{DetectTags: []string{"tech", "apache", "redis", "misconfig"}}),
 		all(ix, "http", []string{"apache", "redis", "nginx", "misconfig", "ftp"}, ProfileFor(policy.TemplateFullUnauth)),
@@ -72,16 +78,22 @@ func TestDenyListedTemplatesAreUnreachable(t *testing.T) {
 			}
 		}
 	}
-	if ix.Removed != 10 {
-		t.Errorf("removed=%d, want 10", ix.Removed)
+	if ix.Removed != 14 {
+		t.Errorf("removed=%d, want 14", ix.Removed)
+	}
+	// a harmless template sharing the "cache" tag stays available
+	res, _ := policy.Resolve(policy.TemplateBasic, policy.Flags{})
+	harmless := NewIndex([]store.NucleiTemplate{tpl("tech/akamai-cache-detect.yaml", "info", []string{"http"}, []string{"cache", "akamai", "tech"}, "")}, res.Nuclei)
+	if !contains(harmless.Detect(Profile{DetectTags: []string{"tech"}}), "tech/akamai-cache-detect.yaml") {
+		t.Error("akamai-cache-detect is detection only and must stay selectable")
 	}
 	// default-login templates are only reachable with the explicit opt-in.
 	ix2, _ := testIndex(t, policy.Flags{CheckDefaultCreds: true})
 	if !contains(all(ix2, "http", []string{"apache"}, ProfileFor(policy.TemplateBasic)), "login/apache-login.yaml") {
 		t.Error("default-login template must be selectable with --check-default-creds")
 	}
-	if ix2.Removed != 9 {
-		t.Errorf("removed with creds flag=%d, want 9", ix2.Removed)
+	if ix2.Removed != 13 {
+		t.Errorf("removed with creds flag=%d, want 13", ix2.Removed)
 	}
 }
 

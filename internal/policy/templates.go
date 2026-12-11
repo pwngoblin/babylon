@@ -97,6 +97,7 @@ func Resolve(name string, f Flags) (*Resolved, error) {
 			Enabled:          true,
 			ExcludeTags:      append([]string(nil), DeniedNucleiTags...),
 			ExcludeProtocols: append([]string(nil), DeniedNucleiProtocols...),
+			ExcludeIDs:       append([]string(nil), DeniedNucleiIDs...),
 			IncludeDefault:   f.CheckDefaultCreds,
 		}
 		if !f.CheckDefaultCreds {
