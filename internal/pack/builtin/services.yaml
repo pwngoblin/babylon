@@ -154,6 +154,7 @@ checks:
     tests:
       - { name: mongo-3.6, want: finding, service: { name: mongodb, product: MongoDB, version: 3.6.23 } }
       - { name: mongo-8, want: none, service: { name: mongodb, product: MongoDB, version: 8.0.1 } }
+      - { name: nmap-range-tls-only, want: none, service: { name: mongodb, product: MongoDB, version: "3.6 after 3.6.3, or 3.7.3 or later" } }
 
   - id: BBL-EOL-0007
     name: Elasticsearch 6.x or earlier is end of life
