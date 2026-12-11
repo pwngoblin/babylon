@@ -25,7 +25,7 @@ import (
 const DeclSchema = 1
 
 // Sources a config rule can read, each backed by a fact the collector already gathers.
-var declSources = map[string]bool{"sshd": true, "sysctl": true, "login_defs": true, "pwquality": true}
+var declSources = map[string]bool{"sshd": true, "sysctl": true, "login_defs": true, "pwquality": true, "unit": true, "mount": true, "pam": true}
 
 var declOps = map[string]bool{
 	"eq": true, "ne": true, "in": true, "not_in": true, "le": true, "ge": true, "lt": true, "gt": true,
@@ -87,6 +87,9 @@ type DeclFixture struct {
 	Sysctl    map[string]string   `yaml:"sysctl"`
 	LoginDefs map[string]string   `yaml:"login_defs"`
 	PwQuality map[string]string   `yaml:"pwquality"`
+	Units     []string            `yaml:"units"`  // systemd units enabled at boot ([] = systemd, nothing enabled)
+	Mounts    map[string]string   `yaml:"mounts"` // mount point -> options
+	PAM       map[string]string   `yaml:"pam"`    // PAM module -> its arguments
 	Packages  []DeclPkg           `yaml:"packages"`
 }
 
@@ -104,8 +107,17 @@ func (f DeclFixture) facts() *Facts {
 			out.SSHDSrc = f.SSHDSrc
 		}
 	}
-	if f.LoginDefs != nil || f.PwQuality != nil {
-		out.Baseline = &Baseline{LoginDefs: f.LoginDefs, PwQuality: f.PwQuality}
+	if f.LoginDefs != nil || f.PwQuality != nil || f.Units != nil || f.Mounts != nil || f.PAM != nil {
+		out.Baseline = &Baseline{LoginDefs: f.LoginDefs, PwQuality: f.PwQuality, PAM: f.PAM}
+		if f.Units != nil {
+			out.Baseline.Units = map[string]bool{}
+			for _, u := range f.Units {
+				out.Baseline.Units[u] = true
+			}
+		}
+		for p, o := range f.Mounts {
+			out.Baseline.Mounts = append(out.Baseline.Mounts, Mount{Path: p, Type: "tmpfs", Options: o})
+		}
 	}
 	for _, p := range f.Packages {
 		out.Packages = append(out.Packages, Package{Name: p.Name, Version: p.Version, SrcName: p.Name, SrcVersion: p.Version})
@@ -365,6 +377,31 @@ func (r *DeclRule) lookup(f *Facts) (val string, present bool, why string) {
 			return "", false, r.Source + " was not readable on this host"
 		}
 		v, ok := m[key]
+		return v, ok, ""
+	case "unit":
+		// The value is "enabled" or "disabled": a unit that is not installed is not enabled.
+		if f.Baseline == nil || f.Baseline.Units == nil {
+			return "", false, "the systemd unit list was not readable (the host may not use systemd)"
+		}
+		if f.Baseline.Units[key] {
+			return "enabled", true, ""
+		}
+		return "disabled", true, ""
+	case "mount":
+		if f.Baseline == nil || len(f.Baseline.Mounts) == 0 {
+			return "", false, "/proc/mounts was not readable"
+		}
+		for i := len(f.Baseline.Mounts) - 1; i >= 0; i-- { // the last mount on a path is the visible one
+			if m := f.Baseline.Mounts[i]; m.Path == key {
+				return m.Options, true, ""
+			}
+		}
+		return "", false, key + " is not a separate mount, so its options cannot be set"
+	case "pam":
+		if f.Baseline == nil || f.Baseline.PAM == nil {
+			return "", false, "the PAM configuration (common-auth/password, system-auth, password-auth) was not readable"
+		}
+		v, ok := f.Baseline.PAM[key]
 		return v, ok, ""
 	}
 	return "", false, "unknown source"

@@ -168,6 +168,14 @@ services:
     build: {context: webdistro, args: {BASE: "debian:bookworm-20230904", SNAPSHOT: "20230904T000000Z"}}
     ports: ["127.0.0.1:12313:22", "127.0.0.1:12323:80", "127.0.0.1:12333:8080"]
 
+  systemd-host:          # Ubuntu 22.04 booted with systemd: the service-enablement rules (LNX-SVC-*) need a real unit list
+    build: {context: systemd}
+    privileged: true     # systemd as PID 1 needs it; local lab only
+    cgroup: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    tmpfs: ["/run", "/run/lock"]
+    ports: ["127.0.0.1:12361:22"]
+
   tomcat-ajp:            # Tomcat 8.5.50: AJP connector open on all interfaces (Ghostcat precondition) and end-of-life 8.5
     image: tomcat:8.5.50-jdk8
     platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated
