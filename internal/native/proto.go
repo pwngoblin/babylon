@@ -360,5 +360,7 @@ func protoChecks() []Check {
 		udpProbe("ike-aggressive-psk", "IKEv1 aggressive mode with pre-shared key", ikeRun),
 		tcpCheck("epmd-exposed", "Erlang port mapper exposed", []int{4369}, epmdRun),
 		tcpMulti("dns-zone-transfer", "DNS server allows zone transfers (AXFR)", []int{53}, axfrRun),
+		tcpCheck("cassandra-unauth", "Cassandra accepts unauthenticated CQL sessions", []int{9042}, cassandraRun),
+		tcpCheckNamed("amqp-anonymous", "AMQP broker allows anonymous login", []int{5672}, []string{"amqp"}, amqpRun),
 	}
 }
