@@ -88,6 +88,9 @@ checks:
     severity: high               # info|low|medium|high|critical
     kind: probe                  # passive | probe
     when: { ports: [8080], services: [http] }   # either matches
+    # optional: services the check cannot judge are not probed (any condition excludes; fields as in passive match).
+    # A check whose services are all excluded is skipped, never passed.
+    #   when: { ports: [8080], unless: [{ field: product, regex: '(?i)tomcat' }] }
     transport: http              # tcp | udp | http (probe only)
     steps:
       - http: { method: GET, path: /admin, tls: auto }
@@ -106,4 +109,6 @@ checks:
       - name: patched
         responses: [{ status: 403, body: "" }]
         want: none
+      # a probe test may say what service detection reported for the mock (for when.unless):
+      # - { name: excluded, want: none, service: { product: Apache Tomcat }, responses: [...] }
 ```

@@ -57,6 +57,10 @@ type When struct {
 	Ports    []int    `yaml:"ports"`
 	Services []string `yaml:"services"`
 	Proto    string   `yaml:"proto"` // default tcp (http is always tcp)
+	// Unless excludes a service when any of these conditions matches it (same fields as match). For products whose
+	// answer the check cannot read correctly: Tomcat lists PUT in Allow whether or not PUT is enabled (#153). An
+	// excluded service is not assessed, so a check whose services are all excluded is skipped, never passed.
+	Unless []Cond `yaml:"unless"`
 }
 
 // Cond is one passive condition: a service field (banner, product, version,
@@ -110,7 +114,7 @@ type Test struct {
 	Name      string            `yaml:"name"`
 	Want      string            `yaml:"want"`      // finding | none
 	Responses []Response        `yaml:"responses"` // probe: one per step
-	Service   *FixtureService   `yaml:"service"`   // passive
+	Service   *FixtureService   `yaml:"service"`   // passive; probe: what service detection said about the mock (when.unless)
 	Scripts   map[string]string `yaml:"scripts"`   // passive: NSE script id -> output
 }
 
@@ -218,6 +222,20 @@ func (d *Def) validate() error {
 		if p < 1 || p > 65535 {
 			return fmt.Errorf("port %d out of range", p)
 		}
+	}
+	for i := range d.When.Unless {
+		c := &d.When.Unless[i]
+		if !passiveField.MatchString(c.Field) {
+			return fmt.Errorf("when.unless field %q is not one of banner, product, version, name, extra, cpe, os, script:<id>", c.Field)
+		}
+		if c.Not {
+			return fmt.Errorf("when.unless takes no \"not\": list what excludes a service")
+		}
+		re, err := compile(c.Regex)
+		if err != nil || re == nil {
+			return fmt.Errorf("when.unless regex for %s: %v", c.Field, orEmpty(err))
+		}
+		c.re = re
 	}
 	switch d.Kind {
 	case "passive":
