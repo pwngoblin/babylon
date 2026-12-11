@@ -197,6 +197,7 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 		return 0, err
 	}
 	checked := 0
+	var web []webMatch
 	prefix := "Web/" + addr + ":"
 	for key, raw := range kb {
 		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, "/cpe") {
@@ -234,6 +235,7 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 				continue
 			}
 			checked++
+			web = append(web, webMatch{cpe: parsed.Vendor + ":" + parsed.Product, version: parsed.Version, port: port})
 			for _, h := range hits {
 				f := hitToFinding(svc, h)
 				f.Evidence = strings.Replace(f.Evidence, "(Nmap service detection)", "(web technology detection)", 1)
@@ -243,7 +245,7 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 			}
 		}
 	}
-	return checked, nil
+	return checked, foldSidePorts(ctx, st, scanID, addr, all, web)
 }
 
 func normName(s string) string {
