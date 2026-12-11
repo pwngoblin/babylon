@@ -359,5 +359,7 @@ func protoChecks() []Check {
 		udpProbe("ipmi-cipher-zero", "IPMI 2.0 cipher suites", ipmiRun),
 		tcpCheck("epmd-exposed", "Erlang port mapper exposed", []int{4369}, epmdRun),
 		tcpMulti("dns-zone-transfer", "DNS server allows zone transfers (AXFR)", []int{53}, axfrRun),
+		tcpCheck("cassandra-unauth", "Cassandra accepts unauthenticated CQL sessions", []int{9042}, cassandraRun),
+		tcpCheckNamed("amqp-anonymous", "AMQP broker allows anonymous login", []int{5672}, []string{"amqp"}, amqpRun),
 	}
 }
