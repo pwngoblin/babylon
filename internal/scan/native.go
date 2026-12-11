@@ -73,6 +73,9 @@ func nativeStage(st *store.Store, res *policy.Resolved, packDir string, extraDep
 				if env.TLS, err = st.TLSForAsset(bg, job.ScanID, env.AssetID); err != nil {
 					return err
 				}
+				if !env.Fragile && !res.Flags.ScanFragile {
+					env.Fragile, env.FragileWhy = native.DeviceFragile(env)
+				}
 				if err := native.RunHost(bg, st, job.ScanID, env, ordered); err != nil {
 					return fmt.Errorf("native checks on %s: %w", addr, err)
 				}
