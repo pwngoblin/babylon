@@ -272,6 +272,54 @@ func TestPassiveChecksAreOnlyAssessedWhereTheyApply(t *testing.T) {
 	}
 }
 
+// Nmap reports a version range when its fingerprint only bounds the version (seen on a TLS-only MongoDB 8.0, #142).
+// No version-based check may report on it or count it as passed, with or without its own negated condition.
+func TestVersionRangesAreNeverJudged(t *testing.T) {
+	defs, _ := Builtin()
+	ranges := []string{"3.6 after 3.6.3, or 3.7.3 or later", "9.6.0 or later", "2.0.0 - 2.4.x", "1.2 to 1.4", "5.0 or earlier"}
+	n := 0
+	for _, d := range defs {
+		usesVersion := false
+		for _, m := range d.Match {
+			usesVersion = usesVersion || (m.Field == "version" && !m.Not)
+		}
+		if d.Kind != "passive" || !usesVersion {
+			continue
+		}
+		for _, tc := range d.Tests {
+			if tc.Want != "finding" || tc.Service == nil {
+				continue
+			}
+			n++
+			c := Compile(d)
+			env, _, _, err := d.fixtureEnv(tc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, ok := d.evalPassive(env, env.Services[0]); !ok || c.Needs(env) != "" {
+				t.Fatalf("%s/%s: the unchanged fixture must match and be assessable", d.ID, tc.Name)
+			}
+			for _, v := range ranges {
+				fs := *tc.Service
+				fs.Version = v
+				rtc := tc
+				rtc.Service = &fs
+				env, _, _, _ := d.fixtureEnv(rtc)
+				if _, _, ok := d.evalPassive(env, env.Services[0]); ok {
+					t.Errorf("%s matched the range %q", d.ID, v)
+				}
+				if c.Needs(env) == "" {
+					t.Errorf("%s counted the range %q as assessed", d.ID, v)
+				}
+			}
+			break
+		}
+	}
+	if n < 7 {
+		t.Fatalf("only %d version-based checks with a finding fixture", n)
+	}
+}
+
 func TestParseAcceptsDeclaredCWEAndCVSSVector(t *testing.T) {
 	src := strings.Replace(good, "synopsis: s", "synopsis: s, cwe: [CWE-306, CWE-284], cvss_vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'", 1)
 	f, err := Parse([]byte(src), "t")

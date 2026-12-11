@@ -165,15 +165,30 @@ func expand(t string, caps map[string]string) string {
 
 // ---- passive ----
 
+// versionRange matches what Nmap puts in the version field when its fingerprint only bounds the version:
+// "9.6.0 or later", "3.6 after 3.6.3, or 3.7.3 or later", "2.0.0 - 2.4.x", "1.2 to 1.4". Such a value is not a
+// version, so a positive version condition can neither match it nor rule it out.
+var versionRange = regexp.MustCompile(`(?i)\bor (later|earlier|newer|older)\b|\bafter\b|\bbefore\b|\s-\s|\bto\b`)
+
+// judgesRange reports a positive version condition facing a version range it cannot decide.
+func (c *Cond) judgesRange(val string) bool {
+	return c.Field == "version" && !c.Not && versionRange.MatchString(val)
+}
+
 // assessable reports whether a passive check can judge a service at all: every
 // positive condition on a field other than the version must match (the service
 // is the product the check is about), and no negated condition on the version
-// may match (a negated version condition marks a value the check cannot judge,
-// such as Nmap's "9.6.0 or later"). Without this a check would count as having
+// may match (a negated version condition marks a value the check cannot judge),
+// and no positive version condition may face a version range such as Nmap's
+// "9.6.0 or later" (versionRange). Without this a check would count as having
 // run, and a compliance control as passed, on hosts it says nothing about.
 func (d *Def) assessable(e *native.Env, s store.ServiceInfo) bool {
 	for _, c := range d.Match {
-		matched := c.re.MatchString(passiveValue(e, s, c.Field))
+		val := passiveValue(e, s, c.Field)
+		if c.judgesRange(val) {
+			return false
+		}
+		matched := c.re.MatchString(val)
 		switch {
 		case !c.Not && c.Field != "version" && !matched:
 			return false
@@ -189,6 +204,9 @@ func (d *Def) evalPassive(e *native.Env, s store.ServiceInfo) (string, map[strin
 	var evidence []string
 	for _, c := range d.Match {
 		val := passiveValue(e, s, c.Field)
+		if c.judgesRange(val) {
+			return "", nil, false
+		}
 		m := c.re.FindStringSubmatch(val)
 		if (m != nil) == c.Not {
 			return "", nil, false

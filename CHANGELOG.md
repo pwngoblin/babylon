@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Check packs: a version condition never matches Nmap's version ranges ("3.6 after 3.6.3, or 3.7.3 or later", "9.6.0 or later", "a - b"), and such a service counts as not assessed rather than passed. A TLS-only MongoDB 8.0 was reported as unsupported MongoDB 3.6 (#142).
+
 ### Added
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
 - Updates started from the command line are visible on the Feeds page; only one update can run at a time; the write-ahead log is truncated after each feed.
