@@ -116,9 +116,7 @@ func buildStages(res *policy.Resolved, st *store.Store, opt Options) ([]orchestr
 			Class:     ClassNmap,
 			DependsOn: []string{StageSweep},
 			Plan:      planPortscan(st, opt.ScanChunk),
-			Handle: handleNmap(st, opt.ScanTimeout, portscanXML, func(job store.Job, xml string) ([]string, error) {
-				return nmap.ScanArgs(res, job.Targets, xml, nopt)
-			}, nopt, res.Template.NSE),
+			Handle:    handlePortscan(st, res, opt.ScanTimeout, nopt),
 		})
 	}
 	if res.Template.UDPTop > 0 {
@@ -237,7 +235,10 @@ func parsePrefixes(in []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-const portscanXML = "scan.xml"
+const (
+	portscanXML           = "scan.xml"
+	portscanFirewalledXML = "scan-firewalled.xml"
+)
 
 // retryInstantEmpty, instantEmptyLimit and instantEmptyPause are variables so a test can shorten them.
 var (
@@ -270,7 +271,7 @@ func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build fu
 			started := time.Now()
 			_, runErr := runner.Run(ctx, runner.Spec{
 				Tool: tool, Args: argv, Timeout: timeout,
-				StdoutFile: filepath.Join(dir, "nmap.stdout"), MaxStdout: 256 << 20,
+				StdoutFile: filepath.Join(dir, strings.TrimSuffix(xmlName, ".xml")+".stdout"), MaxStdout: 256 << 20,
 			})
 			if errors.Is(runErr, berr.ErrToolMissing) {
 				return orchestrator.Permanent(runErr)
@@ -288,7 +289,7 @@ func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build fu
 			// against a firewall; every connect failed at once (seen on a real host whose ARP entry was missing).
 			// Try once more before the empty result is recorded. A genuinely filtered host takes far longer than
 			// this, so it is not slowed down.
-			if retryInstantEmpty && xmlName == portscanXML && attempt == 0 && found && ingestErr == nil && hosts == 0 && time.Since(started) < instantEmptyLimit {
+			if retryInstantEmpty && (xmlName == portscanXML || xmlName == portscanFirewalledXML) && attempt == 0 && found && ingestErr == nil && hosts == 0 && time.Since(started) < instantEmptyLimit {
 				select {
 				case <-time.After(instantEmptyPause):
 					continue
