@@ -12,6 +12,7 @@
 - Version findings keep the text of the scan that saw them (a server replaced on the same port no longer keeps the old product name).
 - SMB guest check: a probe that gets no answer is retried and then reported as undetermined, not as a refused login.
 - CVE matching: when NVD lists a product's affected versions one by one and the list stops short of what the CVE's description says for that branch ("5.5.x before 5.5.24"), a version in the gap is reported at tentative confidence, with the description named as the range's source (MySQL 5.5.23, CVE-2012-2122; #152).
+- Build: Go 1.27.5 and golang.org/x/net 0.64.0 (GO-2026-7052, excessive CPU in HTTP/2 trailer handling); govulncheck was failing every CI run.
 
 ### Added
 - Apache and nginx banners that name Debian or Ubuntu ("Apache/2.4.52 (Ubuntu)") are matched against that release's own advisory data instead of upstream NVD ranges: CVEs fixed in a later upstream version are firm, CVEs fixed in a package update of the same upstream version become one tentative finding naming the package version to check for, and CVEs the release never had are dropped. On a fully updated Ubuntu 22.04 that is 2 findings instead of 90 guesses; on a 2023 Debian 12 Apache it is exactly the credentialed scan's 72 CVEs (#72).
