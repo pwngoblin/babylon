@@ -47,7 +47,7 @@ type Options struct {
 
 	timingHostTimeout time.Duration // set from the timing profile
 
-	DBAudit  *DBAuditConfig  // database credentials (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server; in memory only); nil disables it
+	DBAudit  *DBAuditConfig  // database credentials (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server, Oracle; in memory only); nil disables it
 	WinAudit *WinAuditConfig // WinRM credentials for Windows hosts (in memory only); nil disables it
 	Audit    *AuditConfig    // credentials for the credentialed stage (in memory only); nil disables it
 }

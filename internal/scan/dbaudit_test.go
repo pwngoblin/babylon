@@ -141,3 +141,39 @@ func TestDBAuditStageSQLServer(t *testing.T) {
 		}
 	}
 }
+
+func TestDBAuditStageOracle(t *testing.T) {
+	st, id := cpeStore(t)
+	ctx := context.Background()
+	ingest(t, st, id, "10.0.0.12", "", dbPort(1521, "oracle-tns"))
+	cfg := &DBAuditConfig{Creds: dbaudit.Creds{User: "audit", Password: "s3cretpw", Database: "ORCLPDB1"},
+		Collect: func(_ context.Context, engine, _ string, port int, c dbaudit.Creds) (*dbaudit.Facts, error) {
+			if engine != dbaudit.Oracle || port != 1521 || c.Database != "ORCLPDB1" {
+				t.Errorf("asked to audit %s on %d (%s)", engine, port, c.Database)
+			}
+			return &dbaudit.Facts{Engine: dbaudit.Oracle, Version: "Oracle Database 19c", Encrypted: true,
+				Settings: map[string]string{"network_encryption": "required", "read.parameters": "ok", "param.remote_os_authent": "TRUE"}}, nil
+		}}
+	stage := dbAuditStage(st, cfg, nil)
+	specs, err := stage.Plan(ctx, store.Scan{ID: id})
+	if err != nil || len(specs) != 1 {
+		t.Fatalf("plan: %+v %v", specs, err)
+	}
+	if err := stage.Handle(ctx, store.Job{ScanID: id, Targets: specs[0].Targets}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.ListFindings(ctx, id, "")
+	if len(rows) != 1 || !strings.Contains(rows[0].Title, "remote operating-system authentication") {
+		t.Fatalf("want only the OR-007 finding: %+v", rows)
+	}
+	runs, _ := st.ListCheckRuns(ctx, id)
+	states := map[string]string{}
+	for _, r := range runs {
+		states[r.CheckID] = r.State
+	}
+	for id, want := range map[string]string{"oracle-audit": "ran", "OR-001": "ran", "OR-007": "ran", "OR-002": "skipped", "OR-005": "skipped"} {
+		if states[id] != want {
+			t.Errorf("%s: %q, want %q", id, states[id], want)
+		}
+	}
+}

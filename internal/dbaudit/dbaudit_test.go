@@ -38,7 +38,7 @@ func TestEveryStatementIsReadOnly(t *testing.T) {
 func TestRuleIDsAreUniqueAndComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, r := range Rules {
-		if seen[r.ID] || r.ID == "" || r.Eval == nil || r.Title == "" || r.Synopsis == "" || (r.Engine != Postgres && r.Engine != MySQL && r.Engine != MongoDB && r.Engine != MSSQL) {
+		if seen[r.ID] || r.ID == "" || r.Eval == nil || r.Title == "" || r.Synopsis == "" || (r.Engine != Postgres && r.Engine != MySQL && r.Engine != MongoDB && r.Engine != MSSQL && r.Engine != Oracle) {
 			t.Errorf("bad rule %+v", r)
 		}
 		seen[r.ID] = true
@@ -48,7 +48,7 @@ func TestRuleIDsAreUniqueAndComplete(t *testing.T) {
 			t.Errorf("%s: severity %q", r.ID, r.Severity)
 		}
 	}
-	if len(RulesFor(Postgres)) < 7 || len(RulesFor(MySQL)) < 7 || len(RulesFor(MongoDB)) < 5 || len(RulesFor(MSSQL)) < 8 {
+	if len(RulesFor(Postgres)) < 7 || len(RulesFor(MySQL)) < 7 || len(RulesFor(MongoDB)) < 5 || len(RulesFor(MSSQL)) < 8 || len(RulesFor(Oracle)) < 7 {
 		t.Error("expected at least 7 rules per SQL engine and 5 for MongoDB")
 	}
 }

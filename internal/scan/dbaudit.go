@@ -17,10 +17,11 @@ import (
 const (
 	StageDBAudit = "dbaudit"
 
-	checkPGAudit    = "pg-audit"
-	checkMySQLAudit = "mysql-audit"
-	checkMongoAudit = "mongo-audit"
-	checkMSSQLAudit = "mssql-audit"
+	checkPGAudit     = "pg-audit"
+	checkMySQLAudit  = "mysql-audit"
+	checkMongoAudit  = "mongo-audit"
+	checkMSSQLAudit  = "mssql-audit"
+	checkOracleAudit = "oracle-audit"
 
 	familyDBConfig = "Database configuration"
 )
@@ -50,6 +51,8 @@ func dbEngine(s store.ServiceInfo) string {
 		return dbaudit.MongoDB
 	case "ms-sql-s", "mssql":
 		return dbaudit.MSSQL
+	case "oracle-tns", "oracle":
+		return dbaudit.Oracle
 	}
 	return ""
 }
@@ -62,11 +65,13 @@ func dbCheckID(engine string) string {
 		return checkMongoAudit
 	case dbaudit.MSSQL:
 		return checkMSSQLAudit
+	case dbaudit.Oracle:
+		return checkOracleAudit
 	}
 	return checkMySQLAudit
 }
 
-// dbAuditStage audits PostgreSQL, MySQL/MariaDB, MongoDB and SQL Server instances found by the port
+// dbAuditStage audits PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server and Oracle instances found by the port
 // scan, using one credential set, read-only.
 func dbAuditStage(st *store.Store, cfg *DBAuditConfig, deps []string) orchestrator.Stage {
 	return orchestrator.Stage{

@@ -39,6 +39,8 @@ type Account struct {
 	BuiltinAdmin bool  // the built-in sa login (principal_id 1), whatever it is named
 	PolicyOff    bool  // CHECK_POLICY is off: no complexity, lockout or history
 	SameAsName   *bool // the password equals the login name; nil when the hash is not readable
+	// Oracle.
+	DefaultPassword bool // listed in DBA_USERS_WITH_DEFPWD: the password is a documented default
 }
 
 // HBARule is one pg_hba.conf line.

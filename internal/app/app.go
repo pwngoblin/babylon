@@ -44,7 +44,7 @@ type App struct {
 	SSH *audit.Creds
 	// Win holds WinRM credentials (same rules as SSH: memory only, never stored).
 	Win *audit.WinCreds
-	// DB holds database credentials (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server), same rules: memory only.
+	// DB holds database credentials (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server, Oracle), same rules: memory only.
 	DB       *dbaudit.Creds
 	HostKeys audit.HostKeyPolicy
 	SSHSudo  bool
@@ -125,7 +125,7 @@ func (a *App) Create(ctx context.Context, req Request) (int64, error) {
 		return 0, err
 	}
 	if res.Template.RequiresCreds && a.SSH == nil && a.Win == nil && a.DB == nil {
-		return 0, fmt.Errorf("template %q needs credentials: pass --ssh-user (Linux), --winrm-user (Windows) and/or --db-user (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server) with the matching password or key from the environment (CLI only; credentials are never stored)", req.Template)
+		return 0, fmt.Errorf("template %q needs credentials: pass --ssh-user (Linux), --winrm-user (Windows) and/or --db-user (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server, Oracle) with the matching password or key from the environment (CLI only; credentials are never stored)", req.Template)
 	}
 	parsed, err := policy.ParseTargets(req.Targets)
 	if err != nil {
