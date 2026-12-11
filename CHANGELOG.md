@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+## 0.1.2 (2026-12-11)
+
+### Changed
+- Progress toward replacing Nessus re-scored strictly: 49% (was 69%). Each area's score is now also capped by how much of Nessus's breadth it covers, and our own lab manifest no longer counts as an independent oracle (docs/roadmap/PROGRESS.md, PROGRESS-NOTES.md).
+
 ### Fixed
+- UDP: hosts whose UDP ports only reach open|filtered still get the native UDP probes (TFTP always answers from a new port, so nmap never calls it open); a probe that gets an answer marks its port open; the CLI summary no longer lists open|filtered ports as services and shows the UDP stage. The lab TFTP server now really listens on 69 (#56).
 - Safety: Nuclei templates that write to a shared cache never run: the tags `poisoning` and `cache-poisoning` are denied, and six templates tagged only `cache` (generic and Next.js cache poisoning, the Varnish PURGE) are denied by id, in the index and again with `-exclude-id` (#150).
 - Nuclei: one template that never finishes against one server no longer ends the job. Isolating it in a full batch takes about eight halvings, and the 5-minute stall budget ran out one halving early, dropping every later template; the budget now fits a full bisection and resets once the culprit is found.
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).

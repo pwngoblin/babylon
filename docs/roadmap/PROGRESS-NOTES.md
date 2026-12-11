@@ -19,6 +19,16 @@ and commit PROGRESS.md and README.md together. Also mention the change (old to n
 | Measured against an independent oracle or holdout, and gated in CI | 90 |
 | Verified across a matrix of real hosts in real use | 95-100 |
 
+## Breadth cap (added 2026-12-11)
+A score is the **lower** of the evidence ceiling above and Babylon's share of what Nessus covers in that area. Being
+verified does not make a narrow feature a large share: 100 checks verified perfectly are still a small part of an area
+where Nessus has 100,000 plugins. Estimate the share conservatively and say what it is based on in the "Why" column.
+
+Also:
+- Our own lab manifest is not an independent oracle: lab recall measured against it stays under the 75 ceiling.
+  Independent means written by someone else (Vulhub, a distro's own tooling, a vendor's advisory list).
+- Lab containers are not real hosts. "Real hosts" means machines in real use, not images built for the test.
+
 Rules:
 - Never raise a score without a result in STATUS-LOG.md, an entry in status-log/ (or STATUS.md) that justifies it. "It compiles" or "tests pass against my own
   mock" does not clear the 50 ceiling.

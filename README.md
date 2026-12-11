@@ -1,12 +1,18 @@
 # Babylon
 
-A free vulnerability scanner for your own network. Latest release: [v0.1.1](https://github.com/pwngoblin/babylon/releases/latest) (binaries for macOS, Linux and Windows, with checksums, SBOM and signature). Think Nessus, but open source, runs on your laptop, and keeps everything local.
+A free vulnerability scanner for your own network. Latest release: [v0.1.2](https://github.com/pwngoblin/babylon/releases/latest) (binaries for macOS, Linux and Windows, with checksums, SBOM and signature). Think Nessus, but open source, runs on your laptop, and keeps everything local.
 
 <!-- progress:start -->
-**Progress toward a Nessus-class scanner: 69%**  
-`█████████████░░░░░░░` 69%  
-Our own weighted estimate, capped by what is measured; see [how it is scored](docs/roadmap/PROGRESS.md).
+**Progress toward a Nessus-class scanner: 49%**  
+`█████████░░░░░░░░░░░` 49%  
+How much of Nessus Babylon could replace today: our own strict estimate, capped by what is measured and by breadth against Nessus; see [how it is scored](docs/roadmap/PROGRESS.md).
 <!-- progress:end -->
+
+**How close to Nessus, honestly:** about half. Network discovery and Linux patch auditing are close to what Nessus does.
+The big gaps are breadth of remote checks (about a hundred of our own plus community Nuclei templates, against Nessus's
+100,000+ plugins), Windows (the credentialed audit has never run on a real Windows host), compliance content (our own
+rules, nowhere near Nessus's CIS/DISA audit files), and multi-user operations. Everything has been verified on lab
+containers and one Mac, not yet on a real network.
 
 Point it at IPs or a subnet. It finds hosts, open ports and software versions, looks up known vulnerabilities, and gives you a report that says what to fix first.
 
@@ -105,7 +111,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 - **Finds** hosts, ports, services and TLS problems (Nmap).
 - **Checks** web apps and services for known CVEs and misconfigurations (Nuclei plus its own checks).
 - **Matches** software versions to CVEs (NVD), and marks how sure it is: `confirmed`, `firm` or `tentative`.
-- **Logs in over SSH** (read-only) to compare installed packages with distro advisories (OSV) and run about 30 hardening checks (accounts, services, network and kernel settings, Docker).
+- **Logs in over SSH** (read-only) to compare installed packages with distro advisories (OSV) and run about 120 hardening checks (accounts, SSH, kernel and network settings, services enabled at boot, mount options, PAM, Docker). With `--audit-images` it also checks the packages inside the host's container images, without starting them.
 - **Logs in to a Mac over SSH** (read-only) to find missing macOS updates (Apple security releases) and check 9 security settings. Run `update-feeds --only apple` first.
 - **Logs in to PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server and Oracle** (read-only) to check encryption, authentication, network binding, risky features, privileges and account settings (35 rules).
 - **Logs in to Windows over WinRM** (read-only) to find missing Microsoft updates (MSRC data) and check 15 security settings.
@@ -124,9 +130,12 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 
   | Area | State |
   |---|---|
-  | Network scan, 105 checks (51 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
-  | Linux audit over SSH (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux) | verified against real containers and each distro's own security tooling (e.g. 49/49 on AlmaLinux 9.1; four holdout images the matcher was not tuned on) |
+  | Network scan, 107 own checks, CVE matching | lab of 53 containers: every measurable expectation in our own lab manifest hit, 0 forbidden findings, re-checked in CI by the lab gate. Independent: 13 of 15 Vulhub targets found. Only 48 of the 107 checks have ever fired on real software. Version matches can be wrong when a vendor backports fixes without changing the version (marked `tentative`) |
+  | Linux audit over SSH (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux) | verified on containers against each distro's own security tooling (e.g. 49/49 on AlmaLinux 9.1; four holdout images the matcher was not tuned on). Not yet run across real servers |
+  | Container images (`--audit-images`) | verified on a Docker 29 lab host: package lists identical to the package manager's own (dpkg, distroless, apk); RPM images not read yet |
+  | UDP stage | run as root on the lab network: all four UDP services found, no extras, agrees with nmap by hand |
+  | macOS (SSH) | run on one real Mac |
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
-  | Windows (WinRM), macOS (SSH), UDP stage | **experimental**: tested against fakes and mocks, not real hosts |
+  | Windows (WinRM) | **experimental**: tested against fakes only, never on a real Windows host |
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md) · [status](docs/roadmap/STATUS.md) · [docs index](docs/README.md) · [roadmap](docs/roadmap/ROADMAP.md) · [known issues](docs/known-issues.md) · [changelog](CHANGELOG.md) · License: Apache-2.0
