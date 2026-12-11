@@ -169,6 +169,17 @@ services:
     build: {context: webdistro, args: {BASE: "debian:bookworm-20230904", SNAPSHOT: "20230904T000000Z", DB: mariadb-server}}
     ports: ["127.0.0.1:12313:22", "127.0.0.1:12323:80", "127.0.0.1:12333:8080", "127.0.0.1:12343:3306"]
 
+  docker-host:           # Docker-in-Docker with sshd for the container image audit (#147): old debian, nginx and alpine
+                         # images plus a current distroless one; the audit user is in the docker group, no sudo.
+                         # babylon scan 127.0.0.1 -t credentialed --ports 12351 --ssh-port 12351 --ssh-user audit --audit-images ...
+    build: {context: dockerhost}
+    privileged: true     # dockerd needs it; local lab only
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      IMAGES: "debian:12.0 alpine:3.18.0 nginx:1.25.0 gcr.io/distroless/base-debian12:latest"
+      RUN: "debian:12.0"
+    ports: ["127.0.0.1:12351:22"]
+
   tomcat-ajp:            # Tomcat 8.5.50: AJP connector open on all interfaces (Ghostcat precondition) and end-of-life 8.5
     image: tomcat:8.5.50-jdk8
     platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated

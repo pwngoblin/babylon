@@ -59,6 +59,8 @@ export PW='your-ssh-password'
 ./babylon scan 10.0.0.5 -t credentialed --ssh-user audit --ssh-password-env PW --trust-new-hosts
 ```
 
+Add `--audit-images` to also check the host's local **container images** for outdated packages. Each image is read with `docker image save` (no container is started), so the login must be in the `docker` group; images over `--image-max-mb` (2048) are skipped.
+
 Scan a **Windows** host over WinRM (missing Microsoft updates plus security settings):
 
 ```
