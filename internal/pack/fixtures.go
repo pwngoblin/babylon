@@ -25,7 +25,7 @@ func RunFixtures(d Def) error {
 			return fmt.Errorf("test %q: %w", t.Name, err)
 		}
 		dd := d
-		dd.When = When{Ports: []int{port}, Proto: d.proto()}
+		dd.When = When{Ports: []int{port}, Proto: d.proto(), Unless: d.When.Unless}
 		chk := Compile(dd)
 		skip := chk.Needs(env)
 		var found []native.Finding
@@ -71,7 +71,14 @@ func (d *Def) fixtureEnv(t Test) (*native.Env, int, func(), error) {
 	if err != nil {
 		return nil, 0, nil, err
 	}
-	env.Services = []store.ServiceInfo{{Address: env.Address, Port: port, Proto: d.proto(), Name: "fixture"}}
+	svc := store.ServiceInfo{Address: env.Address, Port: port, Proto: d.proto(), Name: "fixture"}
+	if fs := t.Service; fs != nil { // what service detection said about the mock, for when.unless
+		svc.Name, svc.Product, svc.Version, svc.Banner, svc.Extra, svc.OS = fs.Name, fs.Product, fs.Version, fs.Banner, fs.Extra, fs.OS
+		if fs.CPE != "" {
+			svc.CPEs = []string{fs.CPE}
+		}
+	}
+	env.Services = []store.ServiceInfo{svc}
 	return env, port, stop, nil
 }
 

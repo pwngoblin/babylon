@@ -191,7 +191,13 @@ checks:
     severity: low
     kind: probe
     transport: http
-    when: { services: [http, https, http-alt], ports: [80, 443, 8080, 8443] }
+    # Tomcat's Allow lists PUT and DELETE whether or not the default servlet accepts them (readonly=false): the
+    # Vulhub CVE-2017-12615 image and the stock image answer the same. Only a write would tell, which is out of
+    # bounds, so Tomcat is not judged; its PUT CVEs come from version matching (#153).
+    when:
+      services: [http, https, http-alt]
+      ports: [80, 443, 8080, 8443]
+      unless: [{ field: product, regex: '(?i)tomcat|coyote' }]
     steps:
       - http: { method: OPTIONS, path: / }
         expect: { header: { Allow: '(?i)\b(PUT|DELETE)\b' } }
@@ -204,3 +210,4 @@ checks:
     tests:
       - { name: put-allowed, want: finding, responses: [{ status: 200, header: { Allow: 'GET, HEAD, POST, PUT, DELETE, OPTIONS' }, body: '' }] }
       - { name: normal, want: none, responses: [{ status: 200, header: { Allow: 'GET, HEAD, POST, OPTIONS' }, body: '' }] }
+      - { name: tomcat-not-judged, want: none, service: { name: http, product: Apache Tomcat }, responses: [{ status: 200, header: { Allow: 'GET, HEAD, POST, PUT, DELETE, OPTIONS' }, body: '' }] }

@@ -97,5 +97,6 @@ forbidden:
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}
   - {id: apache-cves-on-nginx, port: 18082, product: "apache", reason: "CVE matching must not cross products"}
   - {id: nginx-cves-on-apache, port: 18081, product: "nginx", reason: "CVE matching must not cross products"}
+  - {id: tomcat-allow-put, port: 18084, title: "PUT or DELETE", reason: "stock Tomcat (readonly=true) lists PUT in Allow like a writable one; BBL-HTTP-0022 must not judge Tomcat (#153)"}
   - {id: mongodb-9753-open-range, port: 27017, cve: CVE-2026-9753, reason: "NVD gave this CVE a range with no lower bound (< 7.0.35); the CNA range is 7.0.0 to 7.0.35, so MongoDB 4.4.30 is not affected"}
   - {id: openldap-readable, port: 389, title: "directory readable without authentication", reason: "osixia/openldap denies anonymous reads by default"}

@@ -30,7 +30,9 @@ expected:
   # ---- nginx/CVE-2017-7529: nginx 1.13.2 as a caching proxy, "0.5.6 up to and including 1.13.2" ----
   - {id: nginx-cve-2017-7529, port: 8280, cve: CVE-2017-7529, min_confidence: tentative}
   # ---- tomcat/CVE-2017-12615: Tomcat 8.5.19 with the default servlet's readonly=false (PUT writes files) ----
-  - {id: tomcat-put-enabled, port: 8180, title: "PUT or DELETE", min_confidence: firm, needs: allow-active, note: "Dockerfile sets readonly=false on the default servlet"}
+  # Expected but not detectable within Babylon's rules: Tomcat's Allow header lists PUT whether or not it is enabled,
+  # and only a write would tell (#153). Kept as ground truth, so recall reports this miss honestly.
+  - {id: tomcat-put-enabled, port: 8180, title: "PUT or DELETE", min_confidence: firm, needs: allow-active, note: "Dockerfile sets readonly=false on the default servlet; not detectable without a write (#153)"}
   - {id: tomcat-cve-2017-12617, port: 8180, cve: CVE-2017-12617, min_confidence: tentative, note: "vulhub names CVE-2017-12615, which NVD scopes to Tomcat 7.0.x on Windows; the same PUT upload on 8.5.19 on any OS is CVE-2017-12617 (fixed in 8.5.23)"}
   # ---- activemq/CVE-2023-46604: ActiveMQ 5.17.3 ("prior to 5.18.2"; 5.17.x fixed in 5.17.6), KEV ----
   - {id: activemq-cve-2023-46604, cve: CVE-2023-46604, min_confidence: tentative, note: "no port: OpenWire on 61616 or the web console on 8161 both identify the version"}

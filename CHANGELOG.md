@@ -38,6 +38,7 @@
 - Web UI: Assets, Trends and Triage pages and a triage form on each finding.
 - Web UI: live progress panel on a running scan (stage, percent, elapsed, rough time left); fixed a crash on the Findings and Hosts tabs while a scan had no results yet (the report JSON sent null instead of []).
 - `docs/roadmap/PLAN.md`: plan for closing the gap to Nessus.
+- Check packs: `when.unless` excludes services a check cannot judge (fields as in passive `match`); an excluded service is skipped, never passed. BBL-HTTP-0022 no longer judges Tomcat, whose Allow header lists PUT whether or not PUT is enabled (#153).
 
 ## 0.1.1
 

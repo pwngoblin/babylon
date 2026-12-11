@@ -35,6 +35,9 @@ func Compile(d Def) native.Check {
 		Needs: func(e *native.Env) string {
 			svcs := d.services(e)
 			if len(svcs) == 0 {
+				if d.inScope(e) {
+					return "every service in scope is excluded by when.unless: the check cannot judge that product"
+				}
 				return "no open service matches " + d.scope()
 			}
 			if d.Kind == "passive" {
@@ -85,18 +88,34 @@ func (d *Def) proto() string {
 	return "tcp"
 }
 
-// services returns the open services the check applies to.
+// services returns the open services the check applies to: in scope and not excluded by when.unless.
 func (d *Def) services(e *native.Env) []store.ServiceInfo {
 	var out []store.ServiceInfo
 	for _, s := range e.Services {
-		if s.Proto != d.proto() {
-			continue
-		}
-		if d.matchesScope(s) {
+		if s.Proto == d.proto() && d.matchesScope(s) && !d.excluded(e, s) {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// inScope reports whether any open service matches the when scope, before when.unless.
+func (d *Def) inScope(e *native.Env) bool {
+	for _, s := range e.Services {
+		if s.Proto == d.proto() && d.matchesScope(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Def) excluded(e *native.Env, s store.ServiceInfo) bool {
+	for _, c := range d.When.Unless {
+		if c.re != nil && c.re.MatchString(passiveValue(e, s, c.Field)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Def) matchesScope(s store.ServiceInfo) bool {
