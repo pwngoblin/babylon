@@ -40,6 +40,7 @@ var (
 		"rdp-ntlm-info":       "reads NTLM info advertised during RDP negotiation",
 		"http-title":          "reads the page title",
 		"http-methods":        "reads allowed HTTP methods via OPTIONS",
+		"http-headers":        "reads the response headers of one HEAD / request (X-Powered-By names the PHP package build); nmap categories discovery,safe",
 		"mysql-info":          "reads the MySQL handshake banner",
 		"ms-sql-info":         "reads SQL Server instance info",
 		"dns-recursion":       "checks whether a DNS server recurses for arbitrary queries",

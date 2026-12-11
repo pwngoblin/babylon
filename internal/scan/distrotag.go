@@ -67,6 +67,15 @@ func debUpstream(v string) string {
 	return v
 }
 
+// noEpoch drops the epoch. The OSV data sometimes records one fix with and one without it (Debian 13 mariadb has
+// both 11.8.6-0+deb13u1 and 1:11.8.6-0+deb13u1); ordering releases' fixes must not depend on that.
+func noEpoch(v string) string {
+	if i := strings.IndexByte(v, ':'); i >= 0 {
+		return v[i+1:]
+	}
+	return v
+}
+
 // classifyRanges decides one CVE in one release from its advisory ranges for the package.
 func classifyRanges(upstream string, recs []store.PkgAdvisory) (tagClass, string) {
 	class, fix := tagNotAffected, ""
@@ -135,9 +144,9 @@ func tagReleases(ctx context.Context, st *store.Store, distro, src, upstream str
 			switch d := pkgver.Deb(u, upstream); {
 			case d == 0:
 				same = same || stableUpdate.MatchString(f)
-			case d < 0 && (below == "" || pkgver.Deb(f, below) > 0):
+			case d < 0 && (below == "" || pkgver.Deb(noEpoch(f), noEpoch(below)) > 0):
 				below = f
-			case d > 0 && (above == "" || pkgver.Deb(f, above) < 0):
+			case d > 0 && (above == "" || pkgver.Deb(noEpoch(f), noEpoch(above)) < 0):
 				above = f
 			}
 		}
@@ -193,8 +202,27 @@ func distroTagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo
 		return nil, false, nil
 	}
 	src := tagSource[strings.ToLower(strings.TrimSpace(s.Product))]
-	upstream := strings.TrimSpace(s.Version)
 	distro := distroTag.FindStringSubmatch(s.Extra + " " + s.Banner)[1]
+	return tagFindings(ctx, st, s, distro, src, strings.TrimSpace(s.Version), strings.TrimSpace(s.Product))
+}
+
+// phpTagUpstream accepts a PHP version from web detection as a plain upstream version ("8.2.36").
+var phpTagUpstream = regexp.MustCompile(`^(\d+\.\d+)\.\d+$`)
+
+// phpTagFindings answers PHP seen on a web server whose banner names Debian or Ubuntu: mod_php and PHP-FPM behind the
+// distribution's Apache/nginx come from the same archive. Debian's PHP sends no revision ("X-Powered-By: PHP/8.2.36"),
+// so it gets the same three-way verdict as the server itself.
+func phpTagFindings(ctx context.Context, st *store.Store, base store.ServiceInfo, version string) ([]model.Finding, bool, error) {
+	m := phpTagUpstream.FindStringSubmatch(version)
+	if m == nil || !distroTagged(base) {
+		return nil, false, nil
+	}
+	distro := distroTag.FindStringSubmatch(base.Extra + " " + base.Banner)[1]
+	return tagFindings(ctx, st, base, distro, "php"+m[1], version, "PHP")
+}
+
+// tagFindings gives the three-way verdict for one source package whose upstream version, but not revision, is known.
+func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, distro, src, upstream, prod string) (out []model.Finding, handled bool, err error) {
 	rels, err := tagReleases(ctx, st, distro, src, upstream)
 	if err != nil || len(rels) == 0 {
 		return nil, false, err
@@ -229,9 +257,11 @@ func distroTagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo
 	if err != nil {
 		return nil, false, err
 	}
-	prod := strings.TrimSpace(s.Product)
 	releases := strings.Join(names, ", ")
 	banner := strings.TrimSpace(strings.TrimSpace(s.Product+" "+s.Version) + " " + s.Extra)
+	if !strings.EqualFold(prod, strings.TrimSpace(s.Product)) {
+		banner = fmt.Sprintf("%s %s (web detection), served by %s", prod, upstream, banner)
+	}
 	var revCVEs []string
 	revFix, revMax := map[string]string{}, 0.0
 	for _, c := range cves {
