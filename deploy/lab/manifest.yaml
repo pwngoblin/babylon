@@ -68,6 +68,7 @@ expected:
   - {id: rsync-modules, port: 873, title: "rsync", min_confidence: confirmed, needs: allow-active}
   - {id: tftp-open, port: 69, proto: udp, title: "TFTP", min_confidence: confirmed, needs: udp-return-path, note: "Docker Desktop for Mac drops replies that come from a new source port, which TFTP always uses; enable with --has udp-return-path on a Linux Docker host"}
   - {id: snmp-public, port: 161, proto: udp, title: "SNMP", min_confidence: confirmed, needs: allow-active}
+  - {id: ike-aggressive-psk, port: 500, proto: udp, title: "IKE Version 1 Aggressive Mode with Pre-Shared Key", min_confidence: confirmed, needs: allow-active}
 
 forbidden:
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}
