@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Credentialed SQL Server audit (MS-001..008: forced encryption read from the TDS pre-login, sa enabled, logins without the password policy, xp_cmdshell, other attack-surface options, mixed-mode authentication, sysadmin count, blank or name-as-password logins) through the same `--db-user` flags. SELECT-only statements; verified on lab SQL Server 2022.
 - Credentialed MongoDB audit (MG-001..005: access control, TLS, binding to every interface, too many fully privileged users, server-side JavaScript) through the same `--db-user` flags. Three allowlisted read-only commands, enforced before anything is sent; verified on lab MongoDB 8.0 and 4.4.
 - Findings carry CWE weakness classes (`cwe_ids`); checks can declare `cwe` and `cvss_vector`.
 - Updates started from the command line are visible on the Feeds page; only one update can run at a time; the write-ahead log is truncated after each feed.

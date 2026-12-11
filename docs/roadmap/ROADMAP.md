@@ -9,7 +9,7 @@ Rule for every item: non-destructive by default, opt-in flags for anything intru
 1. **Keep growing the check packs** (101 checks: 47 Go, 54 pack; the first 100 target is met). Infrastructure services only; each with fixtures. Real-software verification of the pack checks is the bigger gap than count.
 2. **Active Directory.** True anonymous (null) SMB sessions (the SMB library only supports guest logins), LDAP signing and AD hardening need credentials. (SMB guest access and share listing are built.)
 3. **More integrations.** Email, SARIF export, Jira/GitHub issues; `.nessus` import (export and webhook are built).
-4. **Credentialed breadth** (plan track T4): collect device configs over SSH, Juniper/Fortinet/Palo Alto rule sets (a Cisco IOS file audit is built), per-engine database credentials, SQL Server/Oracle. (PostgreSQL, MySQL/MariaDB and MongoDB audits are built.)
+4. **Credentialed breadth** (plan track T4): collect device configs over SSH, Juniper/Fortinet/Palo Alto rule sets (a Cisco IOS file audit is built), per-engine database credentials, Oracle. (PostgreSQL, MySQL/MariaDB, MongoDB and SQL Server audits are built.)
 5. **Proof and scale** (plan track T5): real-host matrix (Windows, Rocky, macOS over SSH, home LAN) and engine-level scale. (The synthetic 5,000-host store/report test is built.)
 6. **Distro-aware banner matching.** Fewer tentative guesses on backported banners without credentials.
 7. **Device identification.** Name the device (router, camera, NAS) from service and banner evidence, and use it to gate checks. UPnP/ONVIF/RTSP checks only as read-only infrastructure probes. (The plain-language home mode is dropped.)

@@ -95,6 +95,15 @@ var builtin = map[string][]string{
 	"PG-001": {"SC-8"}, "PG-002": {"IA-5"}, "PG-003": {"IA-2", "AC-3"}, "PG-004": {"SC-7", "AC-3"}, "PG-005": {"AC-6"},
 	"PG-006": {"AU-2"}, "PG-007": {"IA-5"}, "PG-008": {"IA-2"},
 	"MG-001": {"AC-3", "IA-2"}, "MG-002": {"SC-8"}, "MG-003": {"SC-7", "CM-7"}, "MG-004": {"AC-6"}, "MG-005": {"CM-7"},
+	// SQL Server (one rule per line: a shared long line is where merges have dropped entries)
+	"MS-001": {"SC-8"},
+	"MS-002": {"AC-2", "IA-2"},
+	"MS-003": {"IA-5", "AC-7"},
+	"MS-004": {"CM-7"},
+	"MS-005": {"CM-7"},
+	"MS-006": {"IA-2"},
+	"MS-007": {"AC-6"},
+	"MS-008": {"IA-5"},
 	"MY-001": {"SC-8"}, "MY-002": {"AC-2"}, "MY-003": {"IA-5"}, "MY-004": {"AC-6"}, "MY-005": {"CM-7"}, "MY-006": {"CM-7"}, "MY-007": {"CM-6"},
 	// network devices (Cisco IOS)
 	"IOS-001": {"SC-8", "CM-7"}, "IOS-002": {"IA-5"}, "IOS-003": {"IA-5"}, "IOS-004": {"IA-5", "AC-3"}, "IOS-005": {"SC-8", "CM-7"},

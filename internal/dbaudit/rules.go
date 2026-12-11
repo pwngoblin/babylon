@@ -13,7 +13,7 @@ type Rule struct {
 	Title    string
 	Severity string // info | low | medium | high | critical
 	Synopsis string
-	Engine   string // Postgres, MySQL or MongoDB
+	Engine   string // Postgres, MySQL, MongoDB or MSSQL
 	Eval     func(*Facts) verdict.Result
 }
 

@@ -104,3 +104,40 @@ func TestDBAuditStageMongoDB(t *testing.T) {
 		}
 	}
 }
+
+func TestDBAuditStageSQLServer(t *testing.T) {
+	st, id := cpeStore(t)
+	ctx := context.Background()
+	ingest(t, st, id, "10.0.0.11", "", dbPort(1433, "ms-sql-s"))
+	cfg := &DBAuditConfig{Creds: dbaudit.Creds{User: "audit", Password: "s3cretpw"},
+		Collect: func(_ context.Context, engine, _ string, port int, _ dbaudit.Creds) (*dbaudit.Facts, error) {
+			if engine != dbaudit.MSSQL || port != 1433 {
+				t.Errorf("asked to audit %s on %d", engine, port)
+			}
+			return &dbaudit.Facts{Engine: dbaudit.MSSQL, Version: "16.0.4335.5", Encrypted: true,
+				Errors:   []string{"logins: the audit login lacks VIEW ANY DEFINITION, so it sees only some logins"},
+				Settings: map[string]string{"encryption": "required", "isintegratedsecurityonly": "1", "xp_cmdshell": "1", "ad hoc distributed queries": "0"}}, nil
+		}}
+	stage := dbAuditStage(st, cfg, nil)
+	specs, err := stage.Plan(ctx, store.Scan{ID: id})
+	if err != nil || len(specs) != 1 {
+		t.Fatalf("plan: %+v %v", specs, err)
+	}
+	if err := stage.Handle(ctx, store.Job{ScanID: id, Targets: specs[0].Targets}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.ListFindings(ctx, id, "")
+	if len(rows) != 1 || !strings.Contains(rows[0].Title, "xp_cmdshell") || rows[0].Severity != "high" {
+		t.Fatalf("want only the MS-004 finding: %+v", rows)
+	}
+	runs, _ := st.ListCheckRuns(ctx, id)
+	states := map[string]string{}
+	for _, r := range runs {
+		states[r.CheckID] = r.State
+	}
+	for id, want := range map[string]string{"mssql-audit": "ran", "MS-001": "ran", "MS-004": "ran", "MS-006": "ran", "MS-002": "skipped", "MS-007": "skipped", "MS-008": "skipped"} {
+		if states[id] != want {
+			t.Errorf("%s: %q, want %q", id, states[id], want)
+		}
+	}
+}

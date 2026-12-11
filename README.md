@@ -77,7 +77,7 @@ Get told only about change: put a webhook and/or an `email:` section (SMTP with 
 
 Compliance view: `scans export 3 --compliance pci-dss-4` adds a per-control section (also `nist-800-53`, `iso-27001`). The mapping is Babylon's own, an evidence aid and not an assessment.
 
-Audit a **database** (PostgreSQL, MySQL/MariaDB, MongoDB) with a read-only login:
+Audit a **database** (PostgreSQL, MySQL/MariaDB, MongoDB, SQL Server) with a read-only login:
 
 ```
 export DBPW='the-password'
@@ -86,7 +86,8 @@ export DBPW='the-password'
 
 The audit refuses to send the password without TLS unless you add `--db-allow-plaintext`.
 For MongoDB, a role with only the `getCmdLineOpts` and `viewUser` actions on the cluster resource is enough; it cannot
-read any data (example in `deploy/lab/mongo/users.js`).
+read any data (example in `deploy/lab/mongo/users.js`). For SQL Server, `GRANT VIEW ANY DEFINITION` is enough for every
+rule except the blank/same-as-name password check, which needs `CONTROL SERVER` and otherwise reports "unknown".
 
 Audit a **network device's saved config** (Cisco IOS/IOS-XE) without touching the device:
 
@@ -103,7 +104,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 - **Matches** software versions to CVEs (NVD), and marks how sure it is: `confirmed`, `firm` or `tentative`.
 - **Logs in over SSH** (read-only) to compare installed packages with distro advisories (OSV) and run about 30 hardening checks (accounts, services, network and kernel settings, Docker).
 - **Logs in to a Mac over SSH** (read-only) to find missing macOS updates (Apple security releases) and check 9 security settings. Run `update-feeds --only apple` first.
-- **Logs in to PostgreSQL, MySQL/MariaDB and MongoDB** (read-only) to check TLS, authentication, network binding and account settings (20 rules).
+- **Logs in to PostgreSQL, MySQL/MariaDB, MongoDB and SQL Server** (read-only) to check TLS, authentication, network binding, risky features and account settings (28 rules).
 - **Logs in to Windows over WinRM** (read-only) to find missing Microsoft updates (MSRC data) and check 15 security settings.
 - **Ranks** results by actively exploited (CISA KEV), public exploit availability (Exploit-DB, Metasploit; metadata only), severity and exploit likelihood (EPSS).
 - **Shows** results in a local web UI with filters and sortable columns.
