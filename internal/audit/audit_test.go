@@ -216,7 +216,7 @@ func TestAllowlistIsReadOnly(t *testing.T) {
 		"nft": true, "ss": true, "netstat": true, "stat": true, "sysctl": true, "systemctl": true, "grep": true,
 		"csrutil": true, "spctl": true, "fdesetup": true, "defaults": true, "/usr/libexec/ApplicationFirewall/socketfilterfw": true}
 	for _, c := range AllowedCommands() {
-		if c == cmdDocker {
+		if c == cmdDocker || c == cmdDockerImages {
 			continue // a command with a pipe; checked by TestDockerCommandIsAllowlistedAndReadOnly
 		}
 		if c == cmdLockfiles {

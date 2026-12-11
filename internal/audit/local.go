@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"runtime"
+	"strings"
+	"time"
 )
 
 // LocalRunner runs the audit's fixed read-only commands on the machine Babylon itself runs on, so a host can be
@@ -35,4 +38,26 @@ func (LocalRunner) Run(ctx context.Context, cmd string) (string, error) {
 		return out.String(), fmt.Errorf("command timed out after %s", CmdTimeout)
 	}
 	return out.String(), err
+}
+
+// Stream runs an image-save command (IsImageSave) locally and hands its stdout to fn.
+func (LocalRunner) Stream(ctx context.Context, cmd string, limit int64, timeout time.Duration, fn func(io.Reader) error) error {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return ErrLocalUnsupported
+	}
+	if !IsImageSave(cmd) {
+		return ErrCommandNotAllowed
+	}
+	c := exec.Command("docker", strings.Fields(cmd)[1:]...) // #nosec G204 -- a fixed verb and a validated digest
+	stdout, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	var errb limitBuf
+	errb.max = 1 << 16
+	c.Stderr = &errb
+	if err := c.Start(); err != nil {
+		return err
+	}
+	return runStream(ctx, stdout, &errb, limit, timeout, func() { _ = c.Process.Kill() }, c.Wait, fn)
 }
