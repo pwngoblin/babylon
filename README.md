@@ -35,6 +35,7 @@ Or use the CLI:
 ./babylon scan 10.0.0.5 --timing fast-lan     # quicker, for local networks
 ./babylon scan 10.0.0.5 --deep                # run every safe check (finds more, much slower)
 ./babylon scan 10.0.0.5 --assume-up           # host drops pings (default Windows firewall): skip discovery, port-scan it directly (max 256 addresses)
+./babylon scan 10.0.0.0/24 -t full_unauth --allow-active --scan-fragile-devices   # also probe hosts identified as printers or OT/ICS (skipped by default, like Nessus)
 ./babylon serve                               # web UI (open the link it prints)
 ./babylon scans list                          # past scans
 ./babylon scans export 3 --format html -o report.html    # also: md, json, csv, pdf
@@ -117,7 +118,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 
   | Area | State |
   |---|---|
-  | Network scan, 101 checks (47 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
+  | Network scan, 105 checks (51 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
   | Linux audit over SSH (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux) | verified against real containers and each distro's own security tooling (e.g. 49/49 on AlmaLinux 9.1; four holdout images the matcher was not tuned on) |
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
   | Windows (WinRM), macOS (SSH), UDP stage | **experimental**: tested against fakes and mocks, not real hosts |

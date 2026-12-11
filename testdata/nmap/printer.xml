@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -Pn -sS --top-ports 1000 -sV" version="7.99" xmloutputversion="1.05">
+<host><status state="up" reason="user-set"/>
+<address addr="10.0.0.5" addrtype="ipv4"/>
+<ports>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack"/><service name="http" product="HP LaserJet M404n http config" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="9100"><state state="open" reason="syn-ack"/><service name="jetdirect" method="table" conf="3"/></port>
+</ports>
+</host>
+<runstats><finished exit="success"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>

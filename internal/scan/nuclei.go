@@ -19,6 +19,7 @@ import (
 
 	"babylon/internal/engines/nuclei"
 	berr "babylon/internal/errors"
+	"babylon/internal/native"
 	"babylon/internal/orchestrator"
 	"babylon/internal/policy"
 	"babylon/internal/runner"
@@ -150,22 +151,50 @@ func (n *nucleiRuntime) planDetect(ctx context.Context, sc store.Scan) ([]store.
 	return chunkSpecs(urls, detectTargetsPerJob, "detect", map[string]string{"phase": "detect"}), nil
 }
 
-// dropFragile removes services of hosts marked fragile: template checks send
-// real requests, which such hosts must not receive. The skip is recorded.
+// dropFragile removes services of hosts that are fragile, either marked by the user or identified as a printer or
+// OT/ICS device (unless the scan opts in with ScanFragile): template checks send real requests, which such hosts must
+// not receive. The skip is recorded.
 func (n *nucleiRuntime) dropFragile(ctx context.Context, scanID int64, svcs []store.ServiceInfo) []store.ServiceInfo {
 	var out []store.ServiceInfo
-	noted := map[int64]bool{}
+	why := map[string]string{} // address -> reason ("" = not fragile)
 	for _, s := range svcs {
-		if n.st.IsFragile(ctx, s.Address) {
-			if !noted[s.AssetID] {
-				noted[s.AssetID] = true
-				_ = n.st.RecordCheckRun(ctx, scanID, s.AssetID, "nuclei-templates", "skipped", "host is marked fragile: template requests are not sent to it")
+		reason, done := why[s.Address]
+		if !done {
+			switch {
+			case n.st.IsFragile(ctx, s.Address):
+				reason = "host is marked fragile: template requests are not sent to it"
+			case !n.res.Flags.ScanFragile:
+				if ok, r := deviceFragile(ctx, n.st, scanID, s.Address, svcs); ok {
+					reason = r
+				}
 			}
-			continue
+			why[s.Address] = reason
+			if reason != "" {
+				_ = n.st.RecordCheckRun(ctx, scanID, s.AssetID, "nuclei-templates", "skipped", reason)
+			}
 		}
-		out = append(out, s)
+		if reason == "" {
+			out = append(out, s)
+		}
 	}
 	return out
+}
+
+// deviceFragile classifies one host from its services, script output and certificates (see native.DeviceFragile).
+func deviceFragile(ctx context.Context, st *store.Store, scanID int64, addr string, all []store.ServiceInfo) (bool, string) {
+	env := &native.Env{Address: addr}
+	for _, s := range all {
+		if s.Address == addr {
+			env.AssetID = s.AssetID
+			env.Services = append(env.Services, s)
+		}
+	}
+	if env.AssetID == 0 {
+		return false, ""
+	}
+	env.KB, _ = st.KB(ctx, scanID, env.AssetID)
+	env.TLS, _ = st.TLSForAsset(ctx, scanID, env.AssetID)
+	return native.DeviceFragile(env)
 }
 
 type group struct {
