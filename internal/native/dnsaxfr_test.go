@@ -108,3 +108,69 @@ func TestAXFRQueryAndNameParsing(t *testing.T) {
 		t.Error("short reply accepted")
 	}
 }
+
+// ptrServer answers a PTR query with one PTR record pointing at target, and an AXFR for zone with a transfer.
+func ptrServer(t *testing.T, target, zone string) net.Addr {
+	return serveTCP(t, func(c net.Conn) {
+		for {
+			var l [2]byte
+			if _, err := io.ReadFull(c, l[:]); err != nil {
+				return
+			}
+			req := make([]byte, binary.BigEndian.Uint16(l[:]))
+			if _, err := io.ReadFull(c, req); err != nil {
+				return
+			}
+			qname, n, _ := dnsName(req, 12)
+			qtype := binary.BigEndian.Uint16(req[n:])
+			switch {
+			case qtype == 12:
+				q := req[12 : n+4]
+				msg := append([]byte{req[0], req[1], 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0}, q...)
+				var rdata []byte
+				for _, lab := range strings.Split(target, ".") {
+					rdata = append(append(rdata, byte(len(lab))), lab...)
+				}
+				rdata = append(rdata, 0)
+				msg = append(msg, 0xC0, 0x0C, 0, 12, 0, 1, 0, 0, 0, 60, byte(len(rdata)>>8), byte(len(rdata)))
+				msg = append(msg, rdata...)
+				c.Write(append([]byte{byte(len(msg) >> 8), byte(len(msg))}, msg...))
+			case qtype == 252 && qname == zone:
+				c.Write(dnsReply(req, 0, 6, 1, 1, 6))
+			default:
+				c.Write(dnsReply(req, 5)) // REFUSED
+			}
+		}
+	})
+}
+
+// The scanner's resolver knows nothing (noNames-like), but the server names itself: its domain is transferred.
+func TestAXFRZoneFromServerOwnPTR(t *testing.T) {
+	env, _ := tcpEnv(ptrServer(t, "ns.corp.example", "corp.example"))
+	if got := serverPTR(env.Address, env.Services[0].Port, env.Address); !reflect.DeepEqual(got, []string{"ns.corp.example"}) {
+		t.Fatalf("PTR: %v", got)
+	}
+	got := axfrRun(env, env.Services[0])
+	if len(got) != 1 || !strings.Contains(got[0].Evidence, "zone corp.example: transfer accepted") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestReverseName(t *testing.T) {
+	for in, want := range map[string]string{
+		"192.0.2.10":  "10.2.0.192.in-addr.arpa",
+		"2001:db8::1": "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa",
+	} {
+		if got, ok := reverseName(in); !ok || got != want {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
+	if _, ok := reverseName("not-an-ip"); ok {
+		t.Error("accepted a non-address")
+	}
+}
+
+func FuzzParsePTRs(f *testing.F) {
+	f.Add([]byte{0, 1, 0x84, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 'a', 0, 0, 12, 0, 1, 0xC0, 0x0C, 0, 12, 0, 1, 0, 0, 0, 1, 0, 3, 1, 'b', 0})
+	f.Fuzz(func(t *testing.T, b []byte) { parsePTRs(b) })
+}

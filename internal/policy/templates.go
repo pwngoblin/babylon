@@ -17,6 +17,9 @@ type Flags struct {
 	Deep              bool   `json:"deep,omitempty"`      // run every allowed Nuclei template, not just technology-matched ones (slow)
 	Timing            string `json:"timing,omitempty"`    // standard (default), fast-lan, polite
 	AssumeUp          bool   `json:"assume_up,omitempty"` // skip host discovery: treat every target as alive (hosts whose firewall drops pings)
+	// ScanFragile sends probe-level checks to hosts identified as printers or OT/ICS devices too (Nessus: "Scan network
+	// printers", "Scan operational technology devices"). Off by default; a host the user marked fragile is never probed.
+	ScanFragile bool `json:"scan_fragile,omitempty"`
 }
 
 // Template is declarative scan intent. It contains no argv and no tool strings
