@@ -25,7 +25,7 @@ const (
 	// the keys the built-in hardening rules (builtin/*.yaml) check and those above. A fixed file list; grep -H prints
 	// "path:value" for each file that exists, and a key missing on this kernel leaves its rule "unknown".
 	cmdSysctlHarden = `grep -H . /proc/sys/kernel/yama/ptrace_scope /proc/sys/fs/protected_hardlinks /proc/sys/fs/protected_symlinks /proc/sys/fs/protected_fifos /proc/sys/fs/protected_regular /proc/sys/kernel/unprivileged_bpf_disabled /proc/sys/net/core/bpf_jit_harden /proc/sys/kernel/perf_event_paranoid /proc/sys/kernel/sysrq /proc/sys/dev/tty/ldisc_autoload /proc/sys/net/ipv4/conf/default/accept_redirects /proc/sys/net/ipv4/conf/all/secure_redirects /proc/sys/net/ipv4/conf/default/secure_redirects /proc/sys/net/ipv4/conf/default/send_redirects /proc/sys/net/ipv4/conf/default/accept_source_route /proc/sys/net/ipv4/conf/all/log_martians /proc/sys/net/ipv4/icmp_echo_ignore_broadcasts /proc/sys/net/ipv4/icmp_ignore_bogus_error_responses /proc/sys/net/ipv6/conf/all/accept_ra /proc/sys/net/ipv6/conf/all/accept_redirects /proc/sys/net/ipv6/conf/default/accept_redirects /proc/sys/net/ipv6/conf/all/accept_source_route /proc/sys/net/ipv6/conf/all/forwarding /proc/sys/net/ipv4/conf/all/accept_redirects /proc/sys/net/ipv4/conf/all/send_redirects /proc/sys/net/ipv4/conf/all/accept_source_route /proc/sys/net/ipv4/conf/all/rp_filter /proc/sys/net/ipv4/tcp_syncookies /proc/sys/net/ipv4/ip_forward /proc/sys/kernel/randomize_va_space /proc/sys/fs/suid_dumpable /proc/sys/kernel/dmesg_restrict /proc/sys/kernel/kptr_restrict 2>/dev/null`
-	cmdStat2     = `stat -c '%a %U %G %n' /etc/group /etc/gshadow /etc/crontab 2>/dev/null`
+	cmdStat2        = `stat -c '%a %U %G %n' /etc/group /etc/gshadow /etc/crontab 2>/dev/null`
 )
 
 func init() {
