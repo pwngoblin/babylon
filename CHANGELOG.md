@@ -44,6 +44,7 @@
 - Web UI: live progress panel on a running scan (stage, percent, elapsed, rough time left); fixed a crash on the Findings and Hosts tabs while a scan had no results yet (the report JSON sent null instead of []).
 - `docs/roadmap/PLAN.md`: plan for closing the gap to Nessus.
 - Check packs: `when.unless` excludes services a check cannot judge (fields as in passive `match`); an excluded service is skipped, never passed. BBL-HTTP-0022 no longer judges Tomcat, whose Allow header lists PUT whether or not PUT is enabled (#153).
+- GitHub issues follow a finding through its life: one issue per finding keyed by its finding id (a changed title no longer opens a duplicate), a comment when a later scan no longer sees it (`close_resolved: true` also closes it), and the closed issue is reopened when the finding comes back. Issues opened by earlier versions are still recognised (#90).
 
 ## 0.1.1
 

@@ -123,30 +123,46 @@ type Message struct {
 	New      []Item   `json:"new"`       // notifiable new findings, most urgent first, capped
 	NewTotal int      `json:"new_total"` // notifiable new findings before the cap
 	Resolved int      `json:"resolved"`
-	Text     string   `json:"text"`
+	// ResolvedItems are the notifiable findings of the previous scan that this one no longer saw. Only the issue
+	// tracker uses them (to note it on the finding's issue); a scan that only resolved findings sends no chat message.
+	ResolvedItems []Item `json:"resolved_items,omitempty"`
+	Text          string `json:"text"`
 }
 
 // Build selects what is worth a notification from a diff. It returns nil when
 // nothing is: no message is sent for a quiet scan.
 func (c *Config) Build(scanID int64, targets []string, d store.ScanDiff) *Message {
 	min := model.SeverityRank(c.MinSeverity)
-	var items []Item
-	for _, f := range d.New {
+	notifiable := func(f store.FindingRow) bool {
 		if f.Triage != nil && f.Triage.Active {
-			continue
+			return false
 		}
 		if f.Severity == "info" || f.Confidence == model.ConfTentative && !f.KEV {
-			continue // a guess is not worth waking someone for
+			return false // a guess is not worth waking someone for
 		}
-		if model.SeverityRank(f.Severity) >= min || (c.alwaysKEV() && f.KEV) {
-			items = append(items, Item{ID: f.ID, Severity: f.Severity, Host: f.Address, Port: f.Port, Title: f.Title, KEV: f.KEV})
+		return model.SeverityRank(f.Severity) >= min || (c.alwaysKEV() && f.KEV)
+	}
+	item := func(f store.FindingRow) Item {
+		return Item{ID: f.ID, Severity: f.Severity, Host: f.Address, Port: f.Port, Title: f.Title, KEV: f.KEV}
+	}
+	var items, resolved []Item
+	for _, f := range d.New {
+		if notifiable(f) {
+			items = append(items, item(f))
 		}
 	}
-	if len(items) == 0 {
+	if c.GitHub.enabled() {
+		for _, f := range d.Resolved {
+			if notifiable(f) {
+				resolved = append(resolved, item(f))
+			}
+		}
+	}
+	if len(items) == 0 && len(resolved) == 0 {
 		return nil
 	}
 	sortItems(items)
-	m := &Message{ScanID: scanID, Targets: targets, NewTotal: len(items), Resolved: len(d.Resolved)}
+	m := &Message{ScanID: scanID, Targets: targets, NewTotal: len(items), Resolved: len(d.Resolved), ResolvedItems: resolved}
 	m.New = items
 	if len(m.New) > c.MaxListed {
 		m.New = m.New[:c.MaxListed]
@@ -208,12 +224,13 @@ func clean(s string) string {
 // the other). Secrets are never included in errors.
 func (c *Config) Send(ctx context.Context, m *Message) error {
 	var errs []error
-	if c.Webhook.URL != "" {
+	chat := m.NewTotal > 0 || len(m.ResolvedItems) == 0 // a scan that only resolved findings updates issues, sends no message
+	if chat && c.Webhook.URL != "" {
 		if err := c.sendWebhook(ctx, m); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	if c.Email.enabled() {
+	if chat && c.Email.enabled() {
 		if err := c.Email.send(ctx, m); err != nil {
 			errs = append(errs, err)
 		}
