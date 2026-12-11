@@ -93,10 +93,22 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			return err
 		default:
 			sev, conf := curSev, curConf
+			detection := ""
+			// A finding row outlives scans, but its severity, confidence and detection describe the latest scan that
+			// saw it: the first report of this finding in a scan replaces the values left by earlier scans, and later
+			// reports in the same scan merge upwards. Otherwise a fix that lowers confidence (a vendor range, a
+			// backport caveat) never reaches findings that already exist (#136).
+			var seenThisScan bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM finding_occurrence WHERE finding_id=? AND scan_id=?)`, fid, scanID).Scan(&seenThisScan); err != nil {
+				return err
+			}
+			if !seenThisScan {
+				sev, conf, detection = f.Severity, f.Confidence, f.Detection
+				curConf, curDet = f.Confidence, f.Detection
+			}
 			if model.SeverityRank(f.Severity) > model.SeverityRank(sev) {
 				sev = f.Severity
 			}
-			detection := ""
 			if model.ConfidenceRank(f.Confidence) > model.ConfidenceRank(conf) {
 				conf, detection = f.Confidence, f.Detection
 			}
