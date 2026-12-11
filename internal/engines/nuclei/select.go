@@ -22,14 +22,15 @@ type Index struct {
 // unsupportedProtocols never apply to network targets Babylon scans.
 var unsupportedProtocols = map[string]bool{"workflow": true, "file": true, "dns": true, "whois": true}
 
-// NewIndex applies the policy's exclusions (tags and protocols) and builds
+// NewIndex applies the policy's exclusions (tags, template ids and protocols) and builds
 // lookup tables.
 func NewIndex(all []store.NucleiTemplate, cfg policy.NucleiConfig) *Index {
 	ix := &Index{byTag: map[string][]int{}, byProd: map[string][]int{}, byID: map[string]int{}}
 	denyTag := toSet(cfg.ExcludeTags)
 	denyProto := toSet(cfg.ExcludeProtocols)
+	denyID := toSet(cfg.ExcludeIDs)
 	for _, t := range all {
-		if hasAny(t.Tags, denyTag) || hasAnyP(t.Protocols, denyProto) || hasAnyP(t.Protocols, unsupportedProtocols) {
+		if denyID[t.ID] || hasAny(t.Tags, denyTag) || hasAnyP(t.Protocols, denyProto) || hasAnyP(t.Protocols, unsupportedProtocols) {
 			ix.Removed++
 			continue
 		}

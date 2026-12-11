@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Safety: Nuclei templates that write to a shared cache never run: the tags `poisoning` and `cache-poisoning` are denied, and six templates tagged only `cache` (generic and Next.js cache poisoning, the Varnish PURGE) are denied by id, in the index and again with `-exclude-id` (#150).
 - Nuclei: one template that never finishes against one server no longer ends the job. Isolating it in a full batch takes about eight halvings, and the 5-minute stall budget ran out one halving early, dropping every later template; the budget now fits a full bisection and resets once the culprit is found.
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).
 - BBL-TCP-0005 recognises daytime answers without a weekday (xinetd sends "11 DEC 2026 10:16:37 UTC").

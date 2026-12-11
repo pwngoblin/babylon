@@ -172,12 +172,13 @@ func TestNSEProductGuard(t *testing.T) {
 func TestDenyTablesGolden(t *testing.T) {
 	golden := map[string][]string{
 		"nse":       {"intrusive", "dos", "exploit", "brute", "fuzzer", "malware", "external"},
-		"nuclei":    {"dos", "fuzz", "intrusive", "bruteforce"},
+		"nuclei":    {"dos", "fuzz", "intrusive", "bruteforce", "poisoning", "cache-poisoning"},
+		"nucleiIDs": {"cache-poisoning", "cache-poisoning-xss", "next-js-cache-poisoning", "nextjs-middleware-cache", "nextjs-rsc-cache", "unauthenticated-varnish-cache-purge"},
 		"protocols": {"headless", "code", "javascript"},
 		"defaultlg": {"default-login"},
 	}
 	tables := map[string][]string{
-		"nse": DeniedNSECategories, "nuclei": DeniedNucleiTags,
+		"nse": DeniedNSECategories, "nuclei": DeniedNucleiTags, "nucleiIDs": DeniedNucleiIDs,
 		"protocols": DeniedNucleiProtocols, "defaultlg": DefaultLoginTags,
 	}
 	for k, want := range golden {
