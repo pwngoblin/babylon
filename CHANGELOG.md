@@ -10,6 +10,7 @@
 - Samba's exact version is read from smb-os-discovery when Nmap gives only a range, so Samba CVEs (SambaCry) are matched; the rescue pass retries smb-os-discovery.
 - Version findings keep the text of the scan that saw them (a server replaced on the same port no longer keeps the old product name).
 - SMB guest check: a probe that gets no answer is retried and then reported as undetermined, not as a refused login.
+- CVE matching: when NVD lists a product's affected versions one by one and the list stops short of what the CVE's description says for that branch ("5.5.x before 5.5.24"), a version in the gap is reported at tentative confidence, with the description named as the range's source (MySQL 5.5.23, CVE-2012-2122; #152).
 
 ### Added
 - Lab: 12 more real-software services for the pack and API checks (Apache status/info/WebDAV, nginx status and Basic auth, Prometheus, Alertmanager, node_exporter, etcd, CouchDB 2.3, Traefik, Grafana anonymous, Nomad, xinetd echo/daytime/chargen/telnet, Java RMI and JDWP); 19 manifest expectations. Oracle and SQL Server lab containers moved to the `audit` compose profile.

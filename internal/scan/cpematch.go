@@ -164,8 +164,11 @@ func hitToFinding(s store.ServiceInfo, h matcher.Hit) model.Finding {
 	}
 	var ev strings.Builder
 	source := "NVD affected range"
-	if h.Basis == "vendor-cna" {
+	switch h.Basis {
+	case "vendor-cna":
 		source = "Vendor (CNA) affected range"
+	case "description":
+		source = "Affected range from the CVE description"
 	}
 	fmt.Fprintf(&ev, "Detected %s %s on %d/%s (Nmap service detection)\n%s for %s:%s: %s", prod, h.Version, s.Port, s.Proto, source, h.Vendor, h.Product, h.Range)
 	if h.Vector != "" {

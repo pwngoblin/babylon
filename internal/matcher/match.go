@@ -197,6 +197,30 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 				}
 			}
 		}
+		// Last, and only for CVEs nothing else matched: an exact-version list in NVD that stops short of what the CVE's own
+		// description says for this product's branch (see describe.go).
+		for _, c := range cands {
+			perCVE := map[string][]store.MatchRow{}
+			var order []string
+			for _, r := range rowsFor[c] {
+				if _, seen := perCVE[r.CVE]; !seen {
+					order = append(order, r.CVE)
+				}
+				perCVE[r.CVE] = append(perCVE[r.CVE], r)
+			}
+			for _, cve := range order {
+				if _, done := byCVE[cve]; done {
+					continue
+				}
+				if h, ok := descriptionGap(t.version, c[1], perCVE[cve]); ok {
+					h.Vendor, h.Product = c[0], c[1]
+					if caveat != "" {
+						h.Caveat = caveat + " " + h.Caveat
+					}
+					byCVE[cve] = &h
+				}
+			}
+		}
 	}
 	hits := make([]Hit, 0, len(byCVE))
 	for _, h := range byCVE {
