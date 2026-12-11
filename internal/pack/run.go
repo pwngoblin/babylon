@@ -399,21 +399,34 @@ var httpClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func schemeFor(h *HTTPStep, s store.ServiceInfo) string {
+func schemeFor(h *HTTPStep, tlsSide bool) string {
 	if h.Scheme != "auto" {
 		return h.Scheme
 	}
-	if s.Tunnel == "ssl" || strings.Contains(strings.ToLower(s.Name), "https") {
+	if tlsSide {
 		return "https"
 	}
 	return "http"
 }
 
+// runHTTP runs the steps over HTTPS when Nmap saw TLS on the port, and then, if that did not match, over plain HTTP:
+// some servers answer both on one port (a Traefik entrypoint serves TLS with its default certificate and a 404, and
+// its API over plain HTTP), and Nmap reports only the TLS side.
 func (d *Def) runHTTP(ctx context.Context, host string, s store.ServiceInfo) (string, map[string]string, bool) {
+	tlsSide := s.Tunnel == "ssl" || strings.Contains(strings.ToLower(s.Name), "https")
+	ev, caps, ok := d.runHTTPOnce(ctx, host, s, tlsSide)
+	if !ok && tlsSide && ctx.Err() == nil {
+		return d.runHTTPOnce(ctx, host, s, false)
+	}
+	return ev, caps, ok
+}
+
+func (d *Def) runHTTPOnce(ctx context.Context, host string, s store.ServiceInfo, tlsSide bool) (string, map[string]string, bool) {
 	caps := map[string]string{}
 	var evidence []string
 	for _, st := range d.Steps {
-		u := schemeFor(st.HTTP, s) + "://" + net.JoinHostPort(host, strconv.Itoa(s.Port)) + st.HTTP.Path
+		scheme := schemeFor(st.HTTP, tlsSide)
+		u := scheme + "://" + net.JoinHostPort(host, strconv.Itoa(s.Port)) + st.HTTP.Path
 		req, err := http.NewRequestWithContext(ctx, st.HTTP.Method, u, nil)
 		if err != nil {
 			return "", nil, false
@@ -429,7 +442,7 @@ func (d *Def) runHTTP(ctx context.Context, host string, s store.ServiceInfo) (st
 		if !st.Expect.check(resp.StatusCode, resp.Header, body, caps) {
 			return "", nil, false
 		}
-		line := fmt.Sprintf("%s %s -> %d", st.HTTP.Method, st.HTTP.Path, resp.StatusCode)
+		line := fmt.Sprintf("%s %s -> %d (%s)", st.HTTP.Method, st.HTTP.Path, resp.StatusCode, scheme)
 		for name := range st.Expect.header {
 			line += fmt.Sprintf("\n%s: %s", name, snippet(resp.Header.Get(name), 200))
 		}

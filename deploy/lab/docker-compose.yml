@@ -52,10 +52,12 @@ services:
 
   oracle-audit:          # Oracle Database 23 Free (service FREEPDB1) with default hardening gaps (live tests in internal/dbaudit)
     build: {context: oracledb}
+    profiles: [audit]      # ~1 GB of RAM for the credentialed live tests only: `babylon lab up` leaves it off
     ports: ["127.0.0.1:1521:1521"]
 
   mssql-audit:           # SQL Server 2022 with xp_cmdshell, weak logins and a second sysadmin (live tests in internal/dbaudit)
     build: {context: mssql}
+    profiles: [audit]      # as oracle-audit: start with `docker compose -p babylon-lab -f deploy/lab/docker-compose.yml --profile audit up -d`
     platform: linux/amd64
     ports: ["127.0.0.1:1433:1433"]
 
@@ -175,3 +177,56 @@ services:
     build: {context: ike}
     cap_add: [NET_ADMIN]   # charon's kernel interface needs it to start; no tunnel is ever set up
     ports: ["127.0.0.1:500:500/udp"]
+
+  # ---- services added for #75 (prove the YAML pack checks on real software), 2026-12-11 ----
+  httpd-misconf:         # Apache 2.4 with server-status, server-info and WebDAV open: BBL-HTTP-0001/0002/0022
+    build: {context: webmisc/httpd}
+    ports: ["127.0.0.1:18085:80"]
+
+  nginx-misconf:         # nginx with stub_status open and Basic auth over HTTP: BBL-HTTP-0003/0021
+    build: {context: webmisc/nginx}
+    ports: ["127.0.0.1:18086:80"]
+
+  prometheus-open:       # Prometheus with its default (no authentication) API: prometheus-open
+    image: prom/prometheus:v2.53.3
+    ports: ["127.0.0.1:9090:9090"]
+
+  alertmanager-open:     # Alertmanager API without authentication: BBL-HTTP-0029
+    image: prom/alertmanager:v0.27.0
+    ports: ["127.0.0.1:19093:9093"]
+
+  node-exporter:         # node_exporter metrics readable by anyone: BBL-HTTP-0017 (container metrics only, no host mounts)
+    image: prom/node-exporter:v1.8.2
+    ports: ["127.0.0.1:19100:9100"]
+
+  etcd-open:             # etcd client API on plain HTTP without authentication: etcd-open
+    image: quay.io/coreos/etcd:v3.5.17
+    command: ["etcd", "--listen-client-urls", "http://0.0.0.0:2379", "--advertise-client-urls", "http://127.0.0.1:2379"]
+    ports: ["127.0.0.1:2379:2379"]
+
+  couchdb-open:          # CouchDB 2.3 without an admin ("admin party"): couchdb-open
+    image: couchdb:2.3.1
+    ports: ["127.0.0.1:5984:5984"]
+
+  traefik-api:           # Traefik with api.insecure (dashboard and API without authentication): BBL-HTTP-0020
+    image: traefik:v2.11
+    command: ["--api.insecure=true"]
+    ports: ["127.0.0.1:18088:8080"]
+
+  grafana-anon:          # Grafana with anonymous access enabled: BBL-HTTP-0025
+    image: grafana/grafana-oss:11.3.1
+    environment: [GF_AUTH_ANONYMOUS_ENABLED=true]
+    ports: ["127.0.0.1:13001:3000"]
+
+  nomad-dev:             # Nomad server agent without ACLs: BBL-HTTP-0014 (server only: a client needs cgroups the container lacks)
+    image: hashicorp/nomad:1.9.3
+    command: ["agent", "-server", "-bootstrap-expect=1", "-data-dir=/tmp/nomad", "-bind=0.0.0.0"]
+    ports: ["127.0.0.1:14646:4646"]
+
+  inetd-legacy:          # xinetd with echo, daytime, chargen and telnet: BBL-TCP-0003/0004/0005, telnet-service
+    build: {context: inetd}
+    ports: ["127.0.0.1:7:7", "127.0.0.1:13:13", "127.0.0.1:19:19", "127.0.0.1:23:23"]
+
+  java-debug:            # JDK RMI registry and a JVM with JDWP listening: BBL-TCP-0011/0012
+    build: {context: java}
+    ports: ["127.0.0.1:1099:1099", "127.0.0.1:5005:5005"]

@@ -85,7 +85,8 @@ checks:
     transport: tcp
     when: { services: [daytime], ports: [13] }
     steps:
-      - { read: 128, expect: { body: '\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b.*\d{2}:\d{2}:\d{2}' } }
+      # RFC 867 fixes no format: inetd sends ctime ("Mon Nov 23 10:11:12 2026"), xinetd "11 DEC 2026 10:16:37 UTC"
+      - { read: 128, expect: { body: '(?i)\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b.*\d{1,2}:\d{2}:\d{2}' } }
     finding:
       title: Daytime service is running
       synopsis: A legacy service reports the system clock to anyone.
@@ -94,6 +95,8 @@ checks:
     controls: ["NIST-800-53:CM-7"]
     tests:
       - { name: daytime, want: finding, responses: [{ data: "Mon Nov 23 10:11:12 2026\r\n" }] }
+      - { name: xinetd-daytime, want: finding, responses: [{ data: "11 DEC 2026 10:16:37 UTC\r\n" }] }
+      - { name: rfc867-example, want: finding, responses: [{ data: "Tuesday, February 22, 1982 17:37:43-PST\r\n" }] }
       - { name: other, want: none, responses: [{ data: "hello" }] }
 
   - id: BBL-TCP-0006

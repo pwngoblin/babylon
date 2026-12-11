@@ -7,7 +7,7 @@ from this table by `scripts/progress.py`; do not edit the bar by hand.
 | Area | Weight | Done % | Why this score |
 |---|---|---|---|
 | Discovery and fingerprinting (Nmap, services, TLS) | 10 | 90 | Lab-verified; runs in the lab gate. Real-network matrix still missing |
-| Unauthenticated detection (Nuclei, native checks, packs, CPE matching) | 20 | 60 | Lab recall 1.0 and 428/428 decidable matches correct, but the 6 Nuclei-dependent lab expectations have never been measured in CI (Nuclei built with Go 1.27 hangs; fix merged, not yet confirmed end to end). 101 checks vs Nessus's huge plugin count |
+| Unauthenticated detection (Nuclei, native checks, packs, CPE matching) | 20 | 63 | Lab recall 58/58 with Nuclei fully run, 0 forbidden; 47 of 107 checks have fired on real lab software (was 23), 25 ran but never fired, 35 never ran; 1.4% of version matches undecided. 107 checks vs Nessus's huge plugin count |
 | Credentialed Linux audit (SSH, OSV, hardening) | 15 | 90 | Four distro families checked against their own advisory oracles (Ubuntu, Debian, Alpine, Alma). Same-family oracle only |
 | Credentialed Windows and macOS | 10 | 45 | macOS audit run on one real Mac (patch level and settings cross-checked by hand); Windows is tested against fakes only and has never run for real |
 | Compliance and hardening reports | 8 | 65 | Per-control report for NIST, PCI, ISO (our own mapping); no CIS/STIG-depth content |
@@ -18,5 +18,5 @@ from this table by `scripts/progress.py`; do not edit the bar by hand.
 | Proof, scale and CI | 11 | 63 | Lab gate green on GitHub (15 min with the feed cache), gosec, fuzzing, engine-level scale test to 20,000 hosts, Windows job blocking (pipeline tests still skipped there). No real-host matrix |
 
 <!-- progress:total -->
-**Total: 68%**
+**Total: 69%**
 <!-- progress:total-end -->
