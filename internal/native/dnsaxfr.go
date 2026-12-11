@@ -49,7 +49,10 @@ func dnsZoneCandidates(addr string, lookup func(string) ([]string, error)) []str
 }
 
 // axfrQuery builds a TCP-framed AXFR request for zone.
-func axfrQuery(zone string) ([]byte, error) {
+func axfrQuery(zone string) ([]byte, error) { return dnsTCPQuery(zone, 252) }
+
+// dnsTCPQuery builds a TCP-framed query for name and qtype (class IN).
+func dnsTCPQuery(zone string, qtype uint16) ([]byte, error) {
 	msg := []byte{0x42, 0x42, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0} // id, standard query, one question
 	for _, l := range strings.Split(strings.Trim(zone, "."), ".") {
 		if l == "" || len(l) > 63 {
@@ -58,7 +61,7 @@ func axfrQuery(zone string) ([]byte, error) {
 		msg = append(msg, byte(len(l)))
 		msg = append(msg, l...)
 	}
-	msg = append(msg, 0, 0, 252, 0, 1) // root label, QTYPE AXFR, QCLASS IN
+	msg = append(msg, 0, byte(qtype>>8), byte(qtype), 0, 1) // root label, QTYPE, QCLASS IN
 	return append([]byte{byte(len(msg) >> 8), byte(len(msg))}, msg...), nil
 }
 
@@ -155,22 +158,8 @@ func axfrAsk(host string, port int, zone string) (axfrReply, error) {
 	if err != nil {
 		return axfrReply{}, err
 	}
-	c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 4*time.Second)
+	msg, err := dnsTCPExchange(host, port, q)
 	if err != nil {
-		return axfrReply{}, err
-	}
-	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(6 * time.Second))
-	if _, err := c.Write(q); err != nil {
-		return axfrReply{}, err
-	}
-	var lenBuf [2]byte
-	if _, err := readFull(c, lenBuf[:]); err != nil {
-		return axfrReply{}, err
-	}
-	n := int(binary.BigEndian.Uint16(lenBuf[:]))
-	msg := make([]byte, n)
-	if _, err := readFull(c, msg); err != nil {
 		return axfrReply{}, err
 	}
 	return parseAXFR(msg)
@@ -188,8 +177,109 @@ func readFull(c net.Conn, b []byte) (int, error) {
 	return n, nil
 }
 
+// dnsTCPExchange sends one TCP-framed query and returns the reply message without its length prefix.
+func dnsTCPExchange(host string, port int, q []byte) ([]byte, error) {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 4*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(6 * time.Second))
+	if _, err := c.Write(q); err != nil {
+		return nil, err
+	}
+	var lenBuf [2]byte
+	if _, err := readFull(c, lenBuf[:]); err != nil {
+		return nil, err
+	}
+	msg := make([]byte, int(binary.BigEndian.Uint16(lenBuf[:])))
+	if _, err := readFull(c, msg); err != nil {
+		return nil, err
+	}
+	return msg, nil
+}
+
+// reverseName returns the in-addr.arpa / ip6.arpa name of an address.
+func reverseName(addr string) (string, bool) {
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return "", false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return fmt.Sprintf("%d.%d.%d.%d.in-addr.arpa", v4[3], v4[2], v4[1], v4[0]), true
+	}
+	const hex = "0123456789abcdef"
+	var b strings.Builder
+	for i := len(ip) - 1; i >= 0; i-- {
+		b.WriteByte(hex[ip[i]&0x0F])
+		b.WriteByte('.')
+		b.WriteByte(hex[ip[i]>>4])
+		b.WriteByte('.')
+	}
+	return b.String() + "ip6.arpa", true
+}
+
+// parsePTRs returns the PTR targets in a reply.
+func parsePTRs(msg []byte) []string {
+	if len(msg) < 12 || msg[3]&0x0F != 0 {
+		return nil
+	}
+	qd, an := int(binary.BigEndian.Uint16(msg[4:])), int(binary.BigEndian.Uint16(msg[6:]))
+	off := 12
+	for i := 0; i < qd; i++ {
+		_, n, err := dnsName(msg, off)
+		if err != nil || n+4 > len(msg) {
+			return nil
+		}
+		off = n + 4
+	}
+	var out []string
+	for i := 0; i < an && i < 16; i++ {
+		_, n, err := dnsName(msg, off)
+		if err != nil || n+10 > len(msg) {
+			break
+		}
+		typ := binary.BigEndian.Uint16(msg[n:])
+		rdlen := int(binary.BigEndian.Uint16(msg[n+8:]))
+		if n+10+rdlen > len(msg) {
+			break
+		}
+		if typ == 12 {
+			if name, _, err := dnsName(msg, n+10); err == nil && name != "" {
+				out = append(out, name)
+			}
+		}
+		off = n + 10 + rdlen
+	}
+	return out
+}
+
+// serverPTR asks the name server itself for the PTR of its own address. An internal server usually knows its own
+// name when the scanner's resolver does not, and that name's domain is the zone most worth asking about.
+func serverPTR(host string, port int, addr string) []string {
+	name, ok := reverseName(addr)
+	if !ok {
+		return nil
+	}
+	q, err := dnsTCPQuery(name, 12)
+	if err != nil {
+		return nil
+	}
+	msg, err := dnsTCPExchange(host, port, q)
+	if err != nil {
+		return nil
+	}
+	return parsePTRs(msg)
+}
+
 func axfrRun(e *Env, s store.ServiceInfo) []Finding {
-	return axfrRunWith(e, s, net.LookupAddr)
+	return axfrRunWith(e, s, func(addr string) ([]string, error) {
+		names := serverPTR(e.Address, s.Port, addr) // the server's own answer first
+		if more, err := net.LookupAddr(addr); err == nil {
+			names = append(names, more...)
+		}
+		return names, nil
+	})
 }
 
 func axfrRunWith(e *Env, s store.ServiceInfo, lookup func(string) ([]string, error)) []Finding {

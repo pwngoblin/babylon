@@ -118,7 +118,7 @@ Other outputs: `scans export 3 --format nessus -o scan.nessus` gives a `.nessus`
 
   | Area | State |
   |---|---|
-  | Network scan, 101 checks (47 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
+  | Network scan, 105 checks (51 Go, 54 YAML packs), CVE matching | measured on a 28-service lab: 20/20 measurable expectations hit (7 skipped), 0 forbidden findings (`babylon lab run`), re-checked in CI by the lab gate. Version matches: 428 of 485 could be judged against CVE descriptions, all correct; the other 12% name no range |
   | Linux audit over SSH (Debian, Ubuntu, Alpine, Rocky Linux, AlmaLinux) | verified against real containers and each distro's own security tooling (e.g. 49/49 on AlmaLinux 9.1; four holdout images the matcher was not tuned on) |
   | Nuclei web/CVE templates | **stalls on some machines** (`babylon doctor` tells you); see [known issues](docs/known-issues.md) |
   | Windows (WinRM), macOS (SSH), UDP stage | **experimental**: tested against fakes and mocks, not real hosts |
