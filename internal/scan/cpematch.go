@@ -316,3 +316,42 @@ func kevWatch(ctx context.Context, st *store.Store, s store.ServiceInfo) (model.
 		Product:  s.Product, Version: "unknown",
 	}, true
 }
+
+// StageCPEMatchWeb repeats only the web-version matching once the whole Nuclei scan is done. Nuclei learns some
+// versions in its scan phase, from templates chosen by the technologies the detect phase found (Tomcat: detect sees
+// "tomcat", a Tomcat template in the scan phase reads 8.5.50). The main CPE stage waits only for the detect phase, so
+// the credentialed audit is not held up by Nuclei; without this stage those versions were never matched. Matching is
+// idempotent, so versions already matched are simply recorded again.
+const StageCPEMatchWeb = "cpematch-web"
+
+func cpeMatchWebStage(st *store.Store) orchestrator.Stage {
+	main := cpeMatchStage(st)
+	return orchestrator.Stage{
+		Name:      StageCPEMatchWeb,
+		Class:     ClassNative,
+		DependsOn: []string{StageCPEMatch, StageNucleiScan},
+		Plan:      main.Plan,
+		Handle: func(ctx context.Context, job store.Job) error {
+			bg := context.WithoutCancel(ctx)
+			all, err := st.OpenServices(bg, job.ScanID)
+			if err != nil {
+				return err
+			}
+			for _, addr := range job.Targets {
+				var assetID int64
+				for _, s := range all {
+					if s.Address == addr {
+						assetID = s.AssetID
+					}
+				}
+				if assetID == 0 {
+					continue
+				}
+				if _, err := matchWebTech(bg, st, job.ScanID, addr, assetID, all); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+}

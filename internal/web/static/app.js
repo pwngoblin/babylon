@@ -310,8 +310,8 @@ async function newScanView() {
 // ---------- scan detail ----------
 // Relative duration of each stage in a typical scan. Only used to turn per-stage job
 // counts into one overall percentage and a rough time estimate.
-const STAGE_WEIGHT = { sweep: 4, portscan: 35, udpscan: 15, 'nuclei-detect': 6, 'nuclei-scan': 30, cpematch: 3, native: 8, audit: 20, winaudit: 20, dbaudit: 10 };
-const STAGE_LABEL = { sweep: 'Finding live hosts', portscan: 'Scanning ports and identifying services', udpscan: 'Scanning UDP ports', 'nuclei-detect': 'Detecting web technologies', 'nuclei-scan': 'Running vulnerability templates', cpematch: 'Matching versions to CVEs', native: 'Running built-in checks', audit: 'Auditing over SSH', winaudit: 'Auditing over WinRM', dbaudit: 'Auditing databases' };
+const STAGE_WEIGHT = { sweep: 4, portscan: 35, udpscan: 15, 'nuclei-detect': 6, 'nuclei-scan': 30, cpematch: 3, 'cpematch-web': 1, native: 8, audit: 20, winaudit: 20, dbaudit: 10 };
+const STAGE_LABEL = { sweep: 'Finding live hosts', portscan: 'Scanning ports and identifying services', udpscan: 'Scanning UDP ports', 'nuclei-detect': 'Detecting web technologies', 'nuclei-scan': 'Running vulnerability templates', cpematch: 'Matching versions to CVEs', 'cpematch-web': 'Matching web versions to CVEs', native: 'Running built-in checks', audit: 'Auditing over SSH', winaudit: 'Auditing over WinRM', dbaudit: 'Auditing databases' };
 
 // Overall progress: weighted share of finished work across the stages this scan runs.
 function progressInfo(s, jobs) {
