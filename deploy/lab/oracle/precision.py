@@ -13,7 +13,10 @@ Second oracle (for matches the description cannot judge, and only when the match
 Numbering Authority published in the CVE record itself (stored as source 'cna' / 'cvelist'), which NVD did not derive:
   cna-consistent    one of those ranges for the same vendor:product contains the version
   cna-inconsistent  such ranges exist and none contains the version  -> candidate false positive, review by hand
-Usage: precision.py [--fail-on-inconsistent] <babylon-report.json> [babylon.db]
+Third oracle (matches neither source can judge): hand verdicts in hand_verdicts.json next to this script, one per
+CVE/product/version, each with the vendor source it was read from:
+  hand-consistent / hand-inconsistent   counted as decided; a hand-inconsistent match is listed for the matcher to fix
+Usage: precision.py [--fail-on-inconsistent] [--list-undecided] <babylon-report.json> [babylon.db]
 Exit 1 with --fail-on-inconsistent when any match is inconsistent by the description (a regression gate for false positives).
 CNA-range disagreements are reported but never fail the run.
 """
@@ -21,6 +24,13 @@ import json, re, sqlite3, sys, os, collections
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 strict = "--fail-on-inconsistent" in sys.argv
+list_undecided = "--list-undecided" in sys.argv
+_hv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hand_verdicts.json")
+hand = {}
+if os.path.exists(_hv_path):
+    for e in json.load(open(_hv_path))["verdicts"]:
+        assert e["verdict"] in ("consistent", "inconsistent") and e.get("source"), e
+        hand[(e["cve"], e["product"], e["version"])] = e
 report = json.load(open(args[0]))
 db = sqlite3.connect(args[1] if len(args) > 1 else os.path.expanduser("~/.babylon/babylon.db"))
 
@@ -47,9 +57,13 @@ def clauses(desc):
     # "S through T" / "S to T" / "S up to T"
     for m in re.finditer(VER + r"\s+(?:through(?: to)?|to|up to(?: and including)?)\s+" + VER, d):
         out.append(("through_range", vt(m.group(2)), None, vt(m.group(1))))
-    # plain "before F", "prior to F", "earlier than F", "fixed in F"
-    for m in re.finditer(r"(?<![xX*]\s)(?:before|prior to|earlier than)\s+(?:versions?\s+)?" + VER, d):
+    # plain "before F", "prior to F", "earlier than F", also with the product named in between ("Prior to Apache HTTP
+    # Server 2.4.55"). The lookbehind skips branch phrases ("2.4.x before"), not words ending in x ("NGINX before").
+    for m in re.finditer(r"(?<!\.[xX*]\s)(?:[Bb]efore|[Pp]rior to|[Ee]arlier than)\s+(?:versions?\s+)?(?:[A-Z][\w/.-]*\s+){0,4}?" + VER, d):
         out.append(("before", vt(m.group(1)), None, None))
+    # hyphenated inclusive ranges: "2.4.0-2.4.39", "Affected 2.4.18-2.4.30,2.4.33"
+    for m in re.finditer(r"(?<![\w.])" + VER + r"\s?-\s?" + VER + r"(?![\w.])", d):
+        out.append(("through_range", vt(m.group(2)), None, vt(m.group(1))))
     # list continuation: "before 8.0.3, 7.4.5, 7.2.10, and 6.2.19" / "before versions 1.23.2 and 1.22.1": each is a fixed version of its branch
     for m in re.finditer(r"(?:before|prior to)\s+(?:versions?\s+)?" + VER + r"((?:\s*(?:,|and|or)\s*" + VER + r")+)", d):
         for n in re.finditer(VER, m.group(2)):
@@ -129,6 +143,8 @@ def second_oracle(cve, vendor_product, ver, from_nvd):
 rows = collections.defaultdict(lambda: collections.Counter())
 bad = []
 cna_bad = []
+hand_bad = []
+undecided = []
 for f in report["findings"]:
     if "cpematch" not in (f.get("engines") or []) or not f.get("cve_ids") or not f.get("version"):
         continue
@@ -146,6 +162,12 @@ for f in report["findings"]:
                 v = sec
                 if sec == "cna-inconsistent":
                     cna_bad.append((prod, ver, cve))
+        if v == "unclear" and (cve, prod, ver) in hand:
+            v = "hand-" + hand[(cve, prod, ver)]["verdict"]
+            if v == "hand-inconsistent":
+                hand_bad.append((prod, ver, cve, hand[(cve, prod, ver)].get("note", "")))
+        if v == "unclear":
+            undecided.append((prod, ver, cve, (r[0] if r else "")[:300].replace("\n", " ")))
         rows[(prod, ver)][v] += 1
         if v == "inconsistent":
             bad.append((prod, ver, cve, (r[0] or "")[:260].replace("\n", " ")))
@@ -159,7 +181,16 @@ for (p, v), c in sorted(rows.items()):
     tot.update(c)
 dec = tot["consistent"] + tot["mentioned"] + tot["inconsistent"]
 print(f"\nall: {sum(tot.values())} matches; decided by the description {dec} ({tot['consistent']} by range, {tot['mentioned']} by named version, {tot['inconsistent']} inconsistent); unclear {tot['unclear']} ({tot['unclear']/max(1,sum(tot.values())):.0%})")
-print(f"second oracle (CNA/cvelist ranges, NVD-sourced matches only): {tot['cna-consistent']} consistent, {tot['cna-inconsistent']} inconsistent; still undecided {tot['unclear']}")
+print(f"second oracle (CNA/cvelist ranges, NVD-sourced matches only): {tot['cna-consistent']} consistent, {tot['cna-inconsistent']} inconsistent")
+print(f"third oracle (hand verdicts from vendor sources): {tot['hand-consistent']} consistent, {tot['hand-inconsistent']} inconsistent; still undecided {tot['unclear']} ({tot['unclear']/max(1,sum(tot.values())):.1%})")
+if hand_bad:
+    print("\nFalse positives by hand verdict (fix the matcher):")
+    for p, v, cve, note in hand_bad:
+        print(f"- {p} {v} {cve}: {note}")
+if list_undecided and undecided:
+    print("\nUndecided:")
+    for p, v, cve, d in undecided:
+        print(f"- {p} {v} {cve}: {d}")
 if cna_bad:
     print("\nInconsistent with the CNA's own ranges (review by hand):")
     for p, v, cve in cna_bad:

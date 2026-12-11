@@ -1,0 +1,158 @@
+{
+ "about": "Hand verdicts for version matches that neither the CVE description nor the CNA's ranges can judge (#68). Each is read from the vendor's own advisory, quoted verbatim, on 2026-12-11. Add only verdicts whose source text was read word for word; leave a match undecided rather than guess.",
+ "verdicts": [
+  {
+   "cve": "CVE-2019-9511",
+   "product": "nginx",
+   "version": "1.16.0",
+   "verdict": "consistent",
+   "source": "https://nginx.org/en/security_advisories.html",
+   "quote": "Vulnerable: 1.9.5-1.17.2; Not vulnerable: 1.17.3+, 1.16.1+",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2019-9513",
+   "product": "nginx",
+   "version": "1.16.0",
+   "verdict": "consistent",
+   "source": "https://nginx.org/en/security_advisories.html",
+   "quote": "Vulnerable: 1.9.5-1.17.2; Not vulnerable: 1.17.3+, 1.16.1+",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2019-9516",
+   "product": "nginx",
+   "version": "1.16.0",
+   "verdict": "consistent",
+   "source": "https://nginx.org/en/security_advisories.html",
+   "quote": "Vulnerable: 1.9.5-1.17.2; Not vulnerable: 1.17.3+, 1.16.1+",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2021-23017",
+   "product": "nginx",
+   "version": "1.16.0",
+   "verdict": "consistent",
+   "source": "https://nginx.org/en/security_advisories.html",
+   "quote": "Vulnerable: 0.6.18-1.20.0; Not vulnerable: 1.21.0+, 1.20.1+",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2025-23419",
+   "product": "nginx",
+   "version": "1.16.0",
+   "verdict": "consistent",
+   "source": "https://nginx.org/en/security_advisories.html",
+   "quote": "Vulnerable: 1.11.4-1.27.3; Not vulnerable: 1.27.4+, 1.26.3+",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2023-45802",
+   "product": "Apache httpd",
+   "version": "2.4.25",
+   "verdict": "consistent",
+   "source": "https://httpd.apache.org/security/vulnerabilities_24.html",
+   "quote": "Affects 2.4.17 through 2.4.57",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2023-45802",
+   "product": "Apache httpd",
+   "version": "2.4.49",
+   "verdict": "consistent",
+   "source": "https://httpd.apache.org/security/vulnerabilities_24.html",
+   "quote": "Affects 2.4.17 through 2.4.57",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2024-6387",
+   "product": "OpenSSH",
+   "version": "9.1",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "sshd(8) in Portable OpenSSH versions 8.5p1 to 9.7p1 (inclusive).",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2024-6387",
+   "product": "OpenSSH",
+   "version": "9.2p1",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "sshd(8) in Portable OpenSSH versions 8.5p1 to 9.7p1 (inclusive).",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2025-26465",
+   "product": "OpenSSH",
+   "version": "8.0",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive).",
+   "note": "client-side (VerifyHostKeyDNS); the version is in range, whether the client option is on is not visible to a scan"
+  },
+  {
+   "cve": "CVE-2025-26465",
+   "product": "OpenSSH",
+   "version": "8.2p1",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive).",
+   "note": "client-side (VerifyHostKeyDNS); the version is in range, whether the client option is on is not visible to a scan"
+  },
+  {
+   "cve": "CVE-2025-26465",
+   "product": "OpenSSH",
+   "version": "8.4",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive).",
+   "note": "client-side (VerifyHostKeyDNS); the version is in range, whether the client option is on is not visible to a scan"
+  },
+  {
+   "cve": "CVE-2025-26465",
+   "product": "OpenSSH",
+   "version": "9.1",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive).",
+   "note": "client-side (VerifyHostKeyDNS); the version is in range, whether the client option is on is not visible to a scan"
+  },
+  {
+   "cve": "CVE-2025-26465",
+   "product": "OpenSSH",
+   "version": "9.2p1",
+   "verdict": "consistent",
+   "source": "https://www.openssh.org/security.html",
+   "quote": "ssh(1) in OpenSSH versions 6.8p1 to 9.9p1 (inclusive).",
+   "note": "client-side (VerifyHostKeyDNS); the version is in range, whether the client option is on is not visible to a scan"
+  },
+  {
+   "cve": "CVE-2023-28856",
+   "product": "Redis key-value store",
+   "version": "5.0.14",
+   "verdict": "consistent",
+   "source": "https://github.com/redis/redis/security/advisories/GHSA-hjv8-vjf6-wcr6",
+   "quote": "Affected versions: All; Patched versions: 7.0.11, 6.2.12, 6.0.19",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2023-25155",
+   "product": "Redis key-value store",
+   "version": "5.0.14",
+   "verdict": "consistent",
+   "source": "https://github.com/redis/redis/security/advisories/GHSA-x2r7-j9vw-3w83",
+   "quote": "Affected versions: All; Patched versions: 7.0.9, 6.2.11, 6.0.18",
+   "note": ""
+  },
+  {
+   "cve": "CVE-2023-45145",
+   "product": "Redis key-value store",
+   "version": "5.0.14",
+   "verdict": "consistent",
+   "source": "https://github.com/redis/redis/security/advisories/GHSA-ghmp-889m-7cvx",
+   "quote": "Affected versions: >= 2.6.0-rc1; Patched versions: 7.2.2, 7.0.14, 6.2.14",
+   "note": ""
+  }
+ ]
+}
