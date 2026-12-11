@@ -1,64 +1,18 @@
 name: ci
+# THROWAWAY (#62): simulate a CI queue stall. "stuck" asks for a runner that does not exist, so it never starts a step;
+# cancelling the run then looks exactly like the macOS stalls ci-rerun is meant to retry. Do not merge.
 on:
-  push: {branches: [main]}
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25   # a normal run takes about 3 minutes; bound a stuck runner
-    # Windows builds, vets and passes its tests on real runners (green on every run since 2026-12-01). The pipeline
-    # tests run there too: their fake nmap/nuclei is a Go program (internal/testutil/faketool), not a shell script.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      - run: go build ./...
-      - run: go vet ./...
-      - run: go test -short -race -timeout 10m ./...
-
-  security:
-    name: govulncheck and staticcheck
+  ok:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-      - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
-      # gosec is pinned like the other tools. Rules excluded below were triaged on 2026-12-01 (148 findings, see
-      # docs/roadmap/STATUS.md) and are by design for a local scanner CLI; every other rule must stay at zero.
-      - run: go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -quiet -exclude=G104,G304,G204,G402,G115,G202,G101,G703,G122,G124 ./...
-
-  lab-manifest:
-    name: lab manifest is valid
-    runs-on: ubuntu-latest
+      - run: echo fine
+  stuck:
+    runs-on: [self-hosted, babylon-no-such-runner]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      - run: go test -short -run 'TestRepoManifestIsValid' ./internal/lab
-      # the README progress bar is generated from docs/roadmap/PROGRESS.md; a PR that changes one must regenerate the other
-      - run: python3 -I scripts/progress.py --check
-      # the CVE-description parser of the precision oracle, against phrasings measured on real CVEs (no lab needed)
-      - run: python3 -I deploy/lab/oracle/precision.py --self-test
-
-  fuzz-smoke:
-    name: fuzz parsers (15 s each)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      # Parsers for banners, Nmap XML, network replies, host output and downloaded feeds must not panic.
-      # A failing input is printed in the log; commit it under testdata/fuzz/ as a regression test.
-      - run: scripts/fuzz.sh 15s
+      - run: echo never
