@@ -162,16 +162,34 @@ func TestPackageFindingTextFollowsTheScanThatSawIt(t *testing.T) {
 	if len(refs) != 1 || refs[0].Title != "CVE-2026-1: openssl 1.1" {
 		t.Errorf("refs: %+v", refs)
 	}
-	// other engines are never snapshotted (several engines legitimately share one finding row)
-	fp2 := correlate.Fingerprint("10.0.0.5", 80, "tcp", []string{"CVE-2026-2"}, "x")
+	// network version findings follow the scan that saw them too (Vulhub baseline: MySQL 5.5.23 CVEs were titled with the
+	// MariaDB the lab had on the same port in an earlier scan); behaviour findings are never snapshotted
+	fp2 := correlate.Fingerprint("10.0.0.5", 3306, "tcp", []string{"CVE-2026-2"}, "x")
 	for i, scan := range []int64{a, b} {
-		title := []string{"Apache 2.4.49", "Apache 2.4.50"}[i]
-		s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp2, Address: "10.0.0.5", Port: 80, Proto: "tcp", Title: title,
-			Severity: "high", Confidence: model.ConfFirm, Detection: "version", Engine: "cpematch", EngineRef: "nvd", Product: "apache", Version: title})
+		prod, ver := []string{"MariaDB", "MySQL"}[i], []string{"5.5.5-10.5.29", "5.5.23"}[i]
+		s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp2, Address: "10.0.0.5", Port: 3306, Proto: "tcp", Title: "CVE-2026-2: " + prod + " " + ver,
+			Severity: "high", Confidence: model.ConfFirm, Detection: "version", Engine: "cpematch", EngineRef: "nvd", Product: prod, Version: ver})
+	}
+	fp3 := correlate.Fingerprint("10.0.0.5", 80, "tcp", nil, "hdrs")
+	for i, scan := range []int64{a, b} {
+		s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp3, Address: "10.0.0.5", Port: 80, Proto: "tcp", Title: []string{"Missing headers", "Missing HSTS"}[i],
+			Severity: "info", Detection: "behaviour", Engine: "nuclei", EngineRef: "hdrs", Product: "nginx", Version: "1.0"})
 	}
 	s.DB.QueryRow(`SELECT COUNT(*) FROM finding_snapshot`).Scan(&n)
-	if n != 2 { // scans b and c of the audit finding; none for the cpematch finding
-		t.Errorf("snapshots = %d, want 2 (audit finding in scans b and c only)", n)
+	if n != 3 { // the audit finding in scans b and c, the cpematch finding in scan b; never the behaviour finding
+		t.Errorf("snapshots = %d, want 3", n)
+	}
+	rows, _ := s.ListFindings(ctx, b, "")
+	for _, r := range rows {
+		if r.Port == 3306 && (r.Title != "CVE-2026-2: MySQL 5.5.23" || r.Product != "MySQL" || r.Version != "5.5.23") {
+			t.Errorf("scan b shows stale network text: %+v", r)
+		}
+	}
+	rows, _ = s.ListFindings(ctx, a, "")
+	for _, r := range rows {
+		if r.Port == 3306 && r.Title != "CVE-2026-2: MariaDB 5.5.5-10.5.29" {
+			t.Errorf("scan a lost its own text: %+v", r)
+		}
 	}
 }
 

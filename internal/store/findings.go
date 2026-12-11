@@ -119,9 +119,13 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 				(curDet == "behaviour" && f.Detection == "version" && model.ConfidenceRank(curConf) >= firm) {
 				conf = model.ConfConfirmed
 			}
-			// Package findings name the installed version in their text. If this scan saw a different version than
-			// the one stored (the host was upgraded and is still affected), keep this scan's text for this scan only.
-			if f.Engine == "audit" && f.Version != "" && (f.Version != curVer || f.Title != curTitle) {
+			// Version-based findings name the product and version in their text. If this scan saw a different one than
+			// the stored row (the host was upgraded and is still affected, or another server now answers on the port),
+			// keep this scan's text for this scan only: the first report in the scan wins (INSERT OR IGNORE). Package
+			// findings did this from the start; network ones did not, and the Vulhub baseline showed MySQL 5.5.23 CVEs
+			// titled "MariaDB 5.5.5-10.5.29" and SambaCry on Samba 4.6.3 titled "Samba smbd 4", text from an
+			// earlier scan of a different server on the same port.
+			if (f.Engine == "audit" || f.Detection == "version") && f.Version != "" && (f.Version != curVer || f.Title != curTitle) {
 				if _, err := tx.Exec(`INSERT OR IGNORE INTO finding_snapshot(finding_id,scan_id,title,synopsis,description,remediation,product,version)
 					VALUES(?,?,?,?,?,?,?,?)`, fid, scanID, f.Title, nullable(f.Synopsis), nullable(f.Description), nullable(f.Remediation), nullable(f.Product), nullable(f.Version)); err != nil {
 					return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -83,38 +84,64 @@ var smbGuestAccess = Check{
 		}
 		return "no SMB service on 445/tcp"
 	},
+	RunE: smbGuestRun,
 	Run: func(e *Env) []Finding {
-		var out []Finding
-		for _, s := range e.Services {
-			if s.Proto != "tcp" || s.Port != 445 {
-				continue
-			}
-			shares, err := smbGuestProbe(e.Address, s.Port)
-			if err != nil {
-				continue // login refused (the normal case) or the service is not reachable
-			}
-			var readable, listed []string
-			for _, sh := range shares {
-				listed = append(listed, sh.Name)
-				if sh.Readable {
-					readable = append(readable, fmt.Sprintf("%s (%d entries)", sh.Name, sh.Entries))
-				}
-			}
-			f := Finding{Port: s.Port, Proto: "tcp", Detection: "behaviour",
-				Title: "SMB server grants a session to unknown users (guest access)", Severity: "medium",
-				Synopsis:    "The SMB server accepts a login with a user name that does not exist and no password.",
-				Description: "The server maps failed logins to a guest account. Anyone on the network can connect without credentials, enumerate shares and read those that allow guest access.",
-				Remediation: "Disable guest access: on Samba set map to guest = Never and remove guest ok from shares; on Windows disable the Guest account and set RestrictAnonymous. Require authentication on every share.",
-				Evidence:    "Login with a random user name and empty password succeeded.\nShares: " + strings.Join(listed, ", ")}
-			if len(readable) > 0 {
-				f.Severity = "high"
-				f.Title = "SMB share readable without credentials (guest access)"
-				f.Evidence += "\nReadable without credentials: " + strings.Join(readable, ", ")
-			}
-			out = append(out, f)
-		}
-		return out
+		f, _ := smbGuestRun(e)
+		return f
 	},
+}
+
+func smbGuestRun(e *Env) ([]Finding, error) {
+	var out []Finding
+	var undecided []string
+	for _, s := range e.Services {
+		if s.Proto != "tcp" || s.Port != 445 {
+			continue
+		}
+		shares, err := smbGuestProbe(e.Address, s.Port)
+		if err != nil && !smbRefused(err) {
+			// No answer is not a refusal: a slow server (seen on the Vulhub Samba under scan load) timed out once
+			// and the open guest share went unreported. Retry once; if it still does not answer, say so.
+			shares, err = smbGuestProbe(e.Address, s.Port)
+		}
+		if err != nil {
+			if !smbRefused(err) {
+				undecided = append(undecided, fmt.Sprintf("%d/tcp: %v", s.Port, err))
+			}
+			continue // the server refused the login: the normal case
+		}
+		var readable, listed []string
+		for _, sh := range shares {
+			listed = append(listed, sh.Name)
+			if sh.Readable {
+				readable = append(readable, fmt.Sprintf("%s (%d entries)", sh.Name, sh.Entries))
+			}
+		}
+		f := Finding{Port: s.Port, Proto: "tcp", Detection: "behaviour",
+			Title: "SMB server grants a session to unknown users (guest access)", Severity: "medium",
+			Synopsis:    "The SMB server accepts a login with a user name that does not exist and no password.",
+			Description: "The server maps failed logins to a guest account. Anyone on the network can connect without credentials, enumerate shares and read those that allow guest access.",
+			Remediation: "Disable guest access: on Samba set map to guest = Never and remove guest ok from shares; on Windows disable the Guest account and set RestrictAnonymous. Require authentication on every share.",
+			Evidence:    "Login with a random user name and empty password succeeded.\nShares: " + strings.Join(listed, ", ")}
+		if len(readable) > 0 {
+			f.Severity = "high"
+			f.Title = "SMB share readable without credentials (guest access)"
+			f.Evidence += "\nReadable without credentials: " + strings.Join(readable, ", ")
+		}
+		out = append(out, f)
+	}
+	if len(undecided) > 0 {
+		return out, fmt.Errorf("guest access not determined, the SMB probe did not complete (%s)", strings.Join(undecided, "; "))
+	}
+	return out, nil
+}
+
+// smbRefused says whether the server itself answered the login with an error status (logon failure, access denied,
+// account restrictions): a verdict. Anything else (connection refused or reset, a timeout, a reply that could not be
+// parsed) means the probe could not tell.
+func smbRefused(err error) bool {
+	var re *smb2.ResponseError
+	return errors.As(err, &re)
 }
 
 func smbChecks() []Check { return []Check{smbGuestAccess} }

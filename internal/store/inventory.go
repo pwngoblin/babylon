@@ -327,3 +327,14 @@ func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRo
 	}
 	return out, rows.Err()
 }
+
+// SetServiceVersion corrects one service's product, version and CPEs in one scan. Used when a later, more specific
+// source pins down what Nmap's service probe left as a range (Samba's own version from smb-os-discovery).
+func (s *Store) SetServiceVersion(ctx context.Context, scanID, assetID int64, port int, proto, product, version string, cpes []string) error {
+	b, _ := json.Marshal(nonNil(cpes))
+	return s.W.Do(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE service SET product=?, version=?, cpes=? WHERE scan_id=? AND asset_id=? AND port=? AND proto=?`,
+			nullable(product), nullable(version), string(b), scanID, assetID, port, proto)
+		return err
+	})
+}

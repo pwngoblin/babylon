@@ -89,6 +89,10 @@ type Check struct {
 	// the check cannot apply (recorded as the skip reason).
 	Needs func(*Env) string
 	Run   func(*Env) []Finding
+	// RunE, when set, is used instead of Run by a check that can fail to reach a verdict (a probe that timed out is
+	// not a server that refused). Its error is recorded as the check's "error" state with the reason, so the scan
+	// shows the gap instead of reporting the host as clean.
+	RunE func(*Env) ([]Finding, error)
 }
 
 // Finding is a check's output before identity/engine fields are filled in.
@@ -227,6 +231,9 @@ func safeRun(c Check, env *Env) (out []Finding, err error) {
 			err = fmt.Errorf("check panicked: %v", r)
 		}
 	}()
+	if c.RunE != nil {
+		return c.RunE(env)
+	}
 	return c.Run(env), nil
 }
 
