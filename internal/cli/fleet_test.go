@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestExampleInventoryParsesAndKeyPathsExpand(t *testing.T) {
 	if mac == nil {
 		t.Fatal("example has no mac-laptops group")
 	}
-	if k := groupOptions(mac, "/h").sshKey; strings.HasPrefix(k, "~") || !strings.HasSuffix(k, "/.ssh/babylon_audit") {
+	if k := filepath.ToSlash(groupOptions(mac, "/h").sshKey); strings.HasPrefix(k, "~") || !strings.HasSuffix(k, "/.ssh/babylon_audit") {
 		t.Errorf("key path not expanded: %q", k)
 	}
 }

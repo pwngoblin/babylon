@@ -175,6 +175,11 @@ func Match(ctx context.Context, src Source, s Service) ([]Hit, Stats, error) {
 				}
 			}
 		}
+		// The vendor's own ranges can also be narrower than NVD's: when the vendor CNA published bounded ranges for this
+		// CVE and product and none contains the version, the NVD match stays but becomes tentative. Measured:
+		// CVE-2026-56449, NVD "2.4.0 to < 2.4.69", Apache's advisory "Affects: 2.4.68" only; Apache 2.4.25 and 2.4.49
+		// were reported as confirmed.
+		narrowByVendor(byCVE, cands, rowsFor, t.version)
 		// The vendor CNA's ranges only add CVEs the other sources did not match, never change one they did.
 		for _, c := range cands {
 			for _, r := range rowsFor[c] {
@@ -282,3 +287,47 @@ func describeRange(m store.CPEMatch) string {
 }
 
 func fixedIn(m store.CPEMatch) string { return m.EndExcl }
+
+// vendorNarrowNote is the caveat on an NVD match that the vendor's own advisory range excludes.
+const vendorNarrowNote = "NVD's configuration includes this version, but the vendor's own advisory range does not: the two sources disagree, so this is reported as a possibility."
+
+// narrowByVendor marks NVD hits tentative when the vendor CNA's bounded ranges for the same CVE and product all
+// exclude the version. Hits without vendor ranges are untouched.
+func narrowByVendor(byCVE map[string]*Hit, cands [][2]string, rowsFor map[[2]string][]store.MatchRow, version string) {
+	type state struct{ ranges, contains bool }
+	seen := map[string]*state{}
+	for _, c := range cands {
+		for _, r := range rowsFor[c] {
+			if r.Source != "cna" || r.Match.TargetSW != "" {
+				continue
+			}
+			h, ok := byCVE[r.CVE]
+			if !ok || h.Basis != "" || h.Vendor != c[0] || h.Product != c[1] {
+				continue
+			}
+			bounded, in := inRange(version, r.Match)
+			if !bounded {
+				continue
+			}
+			s := seen[r.CVE]
+			if s == nil {
+				s = &state{}
+				seen[r.CVE] = s
+			}
+			s.ranges = true
+			s.contains = s.contains || in
+		}
+	}
+	for cve, s := range seen {
+		if s.ranges && !s.contains {
+			h := byCVE[cve]
+			h.Basis = "vendor-cna-excludes"
+			h.Confidence = "tentative"
+			if h.Caveat != "" {
+				h.Caveat += " " + vendorNarrowNote
+			} else {
+				h.Caveat = vendorNarrowNote
+			}
+		}
+	}
+}

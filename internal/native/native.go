@@ -31,6 +31,8 @@ type Env struct {
 	// Fragile marks a host (old appliance, PLC, printer) that must not receive
 	// active probes: checks above read-only safety are skipped with a reason.
 	Fragile bool
+	// FragileWhy explains Fragile in skip reasons; "" means the user marked the asset.
+	FragileWhy string
 }
 
 // Script returns an Nmap NSE script's output for a service, if it produced any.
@@ -176,6 +178,9 @@ func RunHost(ctx context.Context, st *store.Store, scanID int64, env *Env, order
 		}
 		if reason == "" && env.Fragile && c.Safety > policy.SafetyReadOnly {
 			reason = "host is marked fragile: active probes are not sent to it"
+			if env.FragileWhy != "" {
+				reason = env.FragileWhy
+			}
 		}
 		if reason == "" && c.Needs != nil {
 			reason = c.Needs(env)

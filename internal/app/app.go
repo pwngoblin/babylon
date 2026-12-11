@@ -85,8 +85,9 @@ type Request struct {
 	Workers           int      `json:"workers"`
 	NucleiWorkers     int      `json:"nuclei_workers"`
 	Deep              bool     `json:"deep"`
-	AssumeUp          bool     `json:"assume_up"` // skip host discovery (hosts that drop pings); at most MaxAssumeUp addresses
-	Timing            string   `json:"timing"`    // standard (default), fast-lan, polite
+	AssumeUp          bool     `json:"assume_up"`    // skip host discovery (hosts that drop pings); at most MaxAssumeUp addresses
+	ScanFragile       bool     `json:"scan_fragile"` // probe hosts identified as printers or OT/ICS devices too
+	Timing            string   `json:"timing"`       // standard (default), fast-lan, polite
 	Deny              []string `json:"deny"`
 	MaxHosts          uint64   `json:"max_hosts"`
 }
@@ -118,7 +119,7 @@ func (a *App) Create(ctx context.Context, req Request) (int64, error) {
 	if err := nmap.ValidPorts(req.Ports); err != nil {
 		return 0, err
 	}
-	flags := policy.Flags{AllowActive: req.AllowActive, CheckDefaultCreds: req.CheckDefaultCreds, Timing: req.Timing, Deep: req.Deep, AssumeUp: req.AssumeUp}
+	flags := policy.Flags{AllowActive: req.AllowActive, CheckDefaultCreds: req.CheckDefaultCreds, Timing: req.Timing, Deep: req.Deep, AssumeUp: req.AssumeUp, ScanFragile: req.ScanFragile}
 	res, err := policy.Resolve(req.Template, flags)
 	if err != nil {
 		return 0, err
