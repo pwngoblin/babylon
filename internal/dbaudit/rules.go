@@ -13,7 +13,7 @@ type Rule struct {
 	Title    string
 	Severity string // info | low | medium | high | critical
 	Synopsis string
-	Engine   string // Postgres or MySQL
+	Engine   string // Postgres, MySQL or MongoDB
 	Eval     func(*Facts) verdict.Result
 }
 
@@ -64,6 +64,16 @@ var Rules = []Rule{
 		Synopsis: "local_infile lets a malicious server read files from clients, and widens injection impact.", Eval: myLocalInfile},
 	{ID: "MY-006", Engine: MySQL, Title: "File import and export is not restricted", Severity: "medium",
 		Synopsis: "secure_file_priv is empty, so users with FILE privilege can read and write anywhere the server can.", Eval: mySecureFilePriv},
+	{ID: "MG-001", Engine: MongoDB, Title: "MongoDB access control is disabled", Severity: "high",
+		Synopsis: "security.authorization is not enabled, so any client that reaches the port can read and change every database.", Eval: mgAuthorization},
+	{ID: "MG-002", Engine: MongoDB, Title: "MongoDB does not offer TLS", Severity: "medium",
+		Synopsis: "net.tls.mode is disabled, so client traffic, including credentials and data, crosses the network unencrypted.", Eval: mgTLS},
+	{ID: "MG-003", Engine: MongoDB, Title: "MongoDB listens on all network interfaces", Severity: "low",
+		Synopsis: "net.bindIpAll is set (or bindIp is 0.0.0.0 or ::), so the server accepts connections on every interface instead of the ones its clients use.", Eval: mgBindAll},
+	{ID: "MG-004", Engine: MongoDB, Title: "More fully privileged MongoDB users than necessary", Severity: "medium",
+		Synopsis: "Several users hold root, or a role on the admin database that can grant itself any privilege (userAdminAnyDatabase, userAdmin, dbOwner).", Eval: mgSuperusers},
+	{ID: "MG-005", Engine: MongoDB, Title: "MongoDB server-side JavaScript is enabled", Severity: "low",
+		Synopsis: "security.javascriptEnabled is not false, so $where, $function and mapReduce run JavaScript on the server, which widens the impact of query injection.", Eval: mgJavaScript},
 	{ID: "MY-007", Engine: MySQL, Title: "General query log is on", Severity: "low",
 		Synopsis: "The general log records every statement, including ones that contain passwords.", Eval: myGeneralLog},
 }
@@ -351,4 +361,100 @@ func myGeneralLog(f *Facts) verdict.Result {
 		return fail("general_log = "+v, "Turn the general log off (SET GLOBAL general_log = OFF) outside of short troubleshooting windows.")
 	}
 	return pass("general_log = " + v)
+}
+
+func mgSettings(f *Facts) (verdict.Result, bool) {
+	if lacks(f, "settings") || len(f.Settings) == 0 {
+		return unknown("the audit account cannot read the server configuration (getCmdLineOpts needs the clusterMonitor role or the getCmdLineOpts action on the cluster resource)"), false
+	}
+	return verdict.Result{}, true
+}
+
+func mgAuthorization(f *Facts) verdict.Result {
+	if r, ok := mgSettings(f); !ok {
+		return r
+	}
+	if v, _ := f.Setting("security.authorization"); strings.EqualFold(v, "enabled") {
+		return pass("security.authorization: enabled")
+	}
+	if v, ok := f.Setting("security.keyfile"); ok && v != "" {
+		return pass("security.keyFile is set, which turns access control on")
+	}
+	if v, _ := f.Setting("security.clusterauthmode"); v == "x509" {
+		return pass("security.clusterAuthMode: x509, which turns access control on")
+	}
+	v, ok := f.Setting("security.authorization")
+	if !ok {
+		v = "not set (default: disabled)"
+	}
+	return fail("security.authorization: "+v, "Create an administrative user, then start mongod with security.authorization: enabled (--auth).")
+}
+
+func mgTLS(f *Facts) verdict.Result {
+	if f.Encrypted {
+		return pass("the audit connection itself used TLS")
+	}
+	if r, ok := mgSettings(f); !ok {
+		return r
+	}
+	mode, ok := f.Setting("net.tls.mode")
+	if !ok {
+		mode, ok = f.Setting("net.ssl.mode")
+	}
+	if ok && mode != "" && !strings.EqualFold(mode, "disabled") {
+		return pass("net.tls.mode: " + mode)
+	}
+	if !ok {
+		mode = "not set (default: disabled)"
+	}
+	return fail("net.tls.mode: "+mode+"; the audit connection could not use TLS", "Configure net.tls.mode: requireTLS with a certificate (net.tls.certificateKeyFile).")
+}
+
+func mgBindAll(f *Facts) verdict.Result {
+	if r, ok := mgSettings(f); !ok {
+		return r
+	}
+	if v, _ := f.Setting("net.bindipall"); isOn(v) {
+		return fail("net.bindIpAll: true", "Set net.bindIp to the addresses the server's clients use, instead of net.bindIpAll.")
+	}
+	ip, _ := f.Setting("net.bindip")
+	for _, a := range strings.Split(ip, ",") {
+		if a = strings.TrimSpace(a); a == "0.0.0.0" || a == "::" || a == "*" {
+			return fail("net.bindIp: "+ip, "Set net.bindIp to the addresses the server's clients use.")
+		}
+	}
+	if ip == "" {
+		ip = "not set (default: localhost only)"
+	}
+	return pass("net.bindIp: " + ip)
+}
+
+func mgSuperusers(f *Facts) verdict.Result {
+	if lacks(f, "users") {
+		return unknown("the audit account cannot list users (usersInfo for all databases needs the viewUser action on the cluster resource)")
+	}
+	var supers []string
+	for _, a := range f.Accounts {
+		if a.Super {
+			supers = append(supers, a.Name+" ("+a.Description+")")
+		}
+	}
+	if len(supers) <= 1 {
+		return pass(fmt.Sprintf("%d fully privileged user(s)", len(supers)))
+	}
+	return fail(strings.Join(supers, "; "), "Keep one administrative user; give applications and people roles scoped to the databases they use.")
+}
+
+func mgJavaScript(f *Facts) verdict.Result {
+	if r, ok := mgSettings(f); !ok {
+		return r
+	}
+	v, ok := f.Setting("security.javascriptenabled")
+	if ok && !isOn(v) {
+		return pass("security.javascriptEnabled: " + v)
+	}
+	if !ok {
+		v = "not set (default: true)"
+	}
+	return fail("security.javascriptEnabled: "+v, "Set security.javascriptEnabled: false (--noscripting) unless an application needs server-side JavaScript.")
 }

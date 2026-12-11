@@ -67,3 +67,40 @@ func TestDBAuditStageEndToEnd(t *testing.T) {
 		t.Errorf("PG-003 should be skipped when pg_hba is unreadable: %v", states["PG-003"])
 	}
 }
+
+func TestDBAuditStageMongoDB(t *testing.T) {
+	st, id := cpeStore(t)
+	ctx := context.Background()
+	ingest(t, st, id, "10.0.0.10", "", dbPort(27017, "mongodb"), dbPort(27018, "http"))
+	cfg := &DBAuditConfig{Creds: dbaudit.Creds{User: "audit", Password: "s3cretpw"},
+		Collect: func(_ context.Context, engine, _ string, port int, _ dbaudit.Creds) (*dbaudit.Facts, error) {
+			if engine != dbaudit.MongoDB || port != 27017 {
+				t.Errorf("asked to audit %s on %d", engine, port)
+			}
+			// Configuration readable, user list not (no viewUser privilege).
+			return &dbaudit.Facts{Engine: dbaudit.MongoDB, Version: "8.0.4", Encrypted: true, Errors: []string{"users: not authorized"},
+				Settings: map[string]string{"security.authorization": "enabled", "net.bindipall": "true", "security.javascriptenabled": "false"}}, nil
+		}}
+	stage := dbAuditStage(st, cfg, nil)
+	specs, err := stage.Plan(ctx, store.Scan{ID: id})
+	if err != nil || len(specs) != 1 || len(specs[0].Targets) != 1 {
+		t.Fatalf("plan must pick only the MongoDB service: %+v %v", specs, err)
+	}
+	if err := stage.Handle(ctx, store.Job{ScanID: id, Targets: specs[0].Targets}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.ListFindings(ctx, id, "")
+	if len(rows) != 1 || !strings.Contains(rows[0].Title, "listens on all network interfaces") || rows[0].Port != 27017 {
+		t.Fatalf("want only the MG-003 finding: %+v", rows)
+	}
+	runs, _ := st.ListCheckRuns(ctx, id)
+	states := map[string]string{}
+	for _, r := range runs {
+		states[r.CheckID] = r.State
+	}
+	for id, want := range map[string]string{"mongo-audit": "ran", "MG-001": "ran", "MG-002": "ran", "MG-003": "ran", "MG-004": "skipped", "MG-005": "ran"} {
+		if states[id] != want {
+			t.Errorf("%s: %q, want %q (all: %v)", id, states[id], want, states)
+		}
+	}
+}

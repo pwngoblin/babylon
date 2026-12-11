@@ -13,10 +13,10 @@ from this table by `scripts/progress.py`; do not edit the bar by hand.
 | Compliance and hardening reports | 8 | 65 | Per-control report for NIST, PCI, ISO (our own mapping); no CIS/STIG-depth content |
 | Reporting and export | 8 | 85 | MD, JSON, CSV, HTML, PDF, .nessus export and import, SARIF (validated against the official schema). No email, no tracker integrations |
 | Operations (web UI, schedules, triage, assets, trends, notify) | 8 | 75 | Built and used; credentials in the UI refused on purpose |
-| Databases and network devices | 6 | 45 | PostgreSQL and MySQL verified on real servers; Cisco on sample files; other vendors and engines not built |
+| Databases and network devices | 6 | 50 | PostgreSQL, MySQL and MongoDB verified on real servers (lab containers); Cisco on sample files; SQL Server, Oracle and other vendors not built |
 | Vendor advisories (CSAF) | 4 | 15 | Vendor CNA ranges done; CSAF ingestion not started |
 | Proof, scale and CI | 11 | 63 | Lab gate green on GitHub (15 min with the feed cache), gosec, fuzzing, engine-level scale test to 20,000 hosts, Windows job blocking (pipeline tests still skipped there). No real-host matrix |
 
 <!-- progress:total -->
-**Total: 67%**
+**Total: 68%**
 <!-- progress:total-end -->

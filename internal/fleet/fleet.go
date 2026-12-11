@@ -56,7 +56,7 @@ type WinRM struct {
 	InsecureTLS bool   `yaml:"insecure_tls"`
 }
 
-// DB is a PostgreSQL/MySQL/MariaDB credential reference.
+// DB is a PostgreSQL/MySQL/MariaDB/MongoDB credential reference.
 type DB struct {
 	User           string `yaml:"user"`
 	PasswordEnv    string `yaml:"password_env"`
