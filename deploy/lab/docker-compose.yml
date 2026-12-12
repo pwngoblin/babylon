@@ -31,9 +31,8 @@ services:
     environment: [PASSWORD_ACCESS=true, USER_NAME=audit, USER_PASSWORD=audit]
     ports: ["127.0.0.1:12222:2222"]
 
-  ftp-anon:              # anonymous FTP misconfig [VERIFY]
-    image: fauria/vsftpd
-    environment: [ANONYMOUS_ACCESS=YES]
+  ftp-anon:              # vsftpd 3.0.2 with anonymous, read-only login (verified by hand 2026-12-12): ftp-anon
+    build: {context: ftpanon}
     ports: ["127.0.0.1:12121:21"]
 
   # ---- infrastructure services (standard ports, because Babylon's protocol probes use them) ----
