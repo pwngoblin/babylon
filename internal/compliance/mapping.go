@@ -96,6 +96,7 @@ var builtin = map[string][]string{
 	"mongodb-open":         {"AC-3"},
 	"mqtt-anonymous":       {"AC-3"},
 	"mysql-probe":          {"SC-8", "SA-22"},
+	"nse-vulns":            {"SI-2"},
 	"nfs-exports":          {"AC-3", "CM-7"},
 	"ntp-mode6":            {"CM-7"},
 	"postgres-tls-probe":   {"SC-8"},

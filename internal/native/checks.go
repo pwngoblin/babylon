@@ -44,6 +44,7 @@ func Builtin() []Check {
 		printerRawPort,
 		deviceType,
 		tlsHostname,
+		nseVulnCheck,
 	}
 	base = append(base, windowsChecks()...)
 	base = append(base, smbChecks()...)
