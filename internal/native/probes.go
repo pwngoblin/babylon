@@ -197,6 +197,11 @@ func probeChecks() []Check {
 	for _, p := range apiProbes {
 		out = append(out, probeCheck(p))
 	}
-	out = append(out, hstsMissing, httpPage)
+	// one check per line: shared lines are where merge resolutions dropped entries
+	out = append(out,
+		hstsMissing,
+		httpPage,
+		sshRSAProbe,
+	)
 	return append(out, infraChecks()...)
 }

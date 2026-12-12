@@ -26,6 +26,7 @@
 - Web: pages that any site can frame (clickjacking) and login forms served over plain HTTP are reported (with `--allow-active`; one GET of the entry page per web service, redirects followed only on the same service).
 
 ### Fixed
+- SSH host keys shorter than 2048 bits were missed on every OpenSSH 8.8 or later: Nmap's `ssh-hostkey` asks only for `ssh-rsa`, which those servers no longer advertise, so the RSA key was never read. With `--allow-active`, one SSH handshake per such port (offering rsa-sha2-512/256, stopped before authentication) now reads it. Found by a live lab scan.
 - chargen detection matched only a stream that starts at "!"; it now accepts any block of the rotating pattern (TCP and UDP).
 - X11 servers that accept any client are reported from Nmap's own X11 probe ("open") when the x11-access script is silent.
 - A TLS port whose certificate Nmap's ssl-cert did not return (servers that prefer anonymous suites) is probed for its certificate, so expiry, self-signed, weak-hash and short-key findings are no longer lost.

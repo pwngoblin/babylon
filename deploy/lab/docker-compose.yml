@@ -325,3 +325,7 @@ services:
   old-jquery:            # a page loading an unversioned jquery.min.js whose banner says 1.12.4: http-page jQuery
     build: {context: oldjquery}
     ports: ["127.0.0.1:18087:80"]
+
+  ssh-short-hostkey:     # sshd with only a 1024-bit RSA host key: ssh-keys
+    build: {context: sshshortkey}
+    ports: ["127.0.0.1:12223:22"]
