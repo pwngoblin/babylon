@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+### Changed
+- SSH: one finding per weakness instead of one "weak algorithms" item: weak encryption, CBC mode ciphers, weak MACs, weak key exchange and DSA host keys. Terrapin (CVE-2023-48795) is now decided from the server's algorithms (ChaCha20-Poly1305, or CBC with encrypt-then-MAC, without strict key exchange) and reported as a confirmed finding. The same CVE found by a version match and by a check on the same port is now one finding, named by the check.
+- TLS: one finding per weakness instead of one "TLS Configuration Weaknesses" item per port, as Nessus reports them: SSLv2, SSLv3 (POODLE), TLS 1.0, TLS 1.1, no TLS 1.2/1.3, SWEET32, RC4, NULL, anonymous and export suites, Diffie-Hellman groups of 1024 bits or less (Logjam), expired, not yet valid, expiring and self-signed certificates, weak signature hashes and short RSA keys, each with its CVEs. SWEET32 and Logjam were not detected before. The Go handshake probe now only covers TLS ports Nmap's scripts did not describe, so nothing is reported twice.
+- The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
+
 ### Added
 - Services the light version scan leaves unnamed (PostgreSQL on a non-standard port) get one pass of Nmap's default version detection, so the checks that key on the service name run on them.
 - Without root, UDP pack checks send their single request to their well-known ports directly (as the native SNMP, IKE and TFTP probes do); only a protocol answer makes a finding.
 - "r-service (rsh) is likely listening" (tentative) for port 514 seen as tcpwrapped, which is how rshd looks to an unprivileged scanner.
 - `babylon lab run` dials every expected TCP port before and after the scan; expectations whose service was down are reported as DOWN (not missed) and fail the run.
+- TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
 ### Fixed

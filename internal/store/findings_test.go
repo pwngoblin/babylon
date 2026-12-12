@@ -53,7 +53,7 @@ func TestFindingsMergeAcrossEnginesAndScans(t *testing.T) {
 	}
 	r := rows[0]
 	if r.Severity != "high" || r.Confidence != model.ConfConfirmed || r.Detection != "behaviour" || *r.CVSS != 7.5 ||
-		len(r.Engines) != 2 || len(r.CVEs) != 1 || r.Title != "Apache path traversal" {
+		len(r.Engines) != 2 || len(r.CVEs) != 1 || r.Title != "Apache 2.4.49 traversal" { // the verified report names it
 		t.Fatalf("merge wrong: %+v", r)
 	}
 	// Same finding in a second scan shares the finding row (diffing basis).
@@ -272,6 +272,39 @@ func TestGroupedCVEListFollowsTheLatestScan(t *testing.T) {
 	rec(b, "CVE-2025-0001") // a second report in the same scan adds
 	if got := cves(b); len(got) != 3 {
 		t.Fatalf("same-scan reports must add up: %v", got)
+	}
+}
+
+// One CVE found by a version match and by a configuration check on the same port is one finding, named by the check
+// (Terrapin: "CVE-2023-48795: OpenSSH 8.4" from CPE matching, then the SSH algorithm check that proves it).
+func TestConfigCheckNamesTheCVEFindingAVersionMatchFoundFirst(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "basic", []string{"x"}, map[string]any{})
+	cve := []string{"CVE-2023-48795"}
+	fp := correlate.Fingerprint("10.0.0.5", 22, "tcp", cve, "")
+	rec := func(f model.Finding) {
+		t.Helper()
+		f.Fingerprint, f.Address, f.Port, f.Proto, f.CVEs = fp, "10.0.0.5", 22, "tcp", cve
+		if err := s.RecordFinding(ctx, a, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec(model.Finding{Title: "CVE-2023-48795: OpenSSH 8.4", Severity: "medium", Confidence: model.ConfTentative, Detection: "version",
+		Engine: "cpematch", EngineRef: "nvd", Product: "OpenSSH", Version: "8.4", Synopsis: "version match", Remediation: "upgrade"})
+	rec(model.Finding{Title: "SSH Terrapin Prefix Truncation Weakness (CVE-2023-48795)", Severity: "medium", Confidence: model.ConfConfirmed,
+		Detection: "config", Engine: "native", EngineRef: "ssh-weak-algorithms", Synopsis: "open to Terrapin"})
+	// The web CPE pass reports the version match again later in the same scan: it must not bring its text back.
+	rec(model.Finding{Title: "CVE-2023-48795: OpenSSH 8.4", Severity: "medium", Confidence: model.ConfTentative, Detection: "version",
+		Engine: "cpematch", EngineRef: "nvd", Product: "OpenSSH", Version: "8.4"})
+	rows, _ := s.ListFindings(ctx, a, "")
+	if len(rows) != 1 {
+		t.Fatalf("rows=%+v", rows)
+	}
+	r := rows[0]
+	if r.Title != "SSH Terrapin Prefix Truncation Weakness (CVE-2023-48795)" || r.Confidence != model.ConfConfirmed ||
+		r.Synopsis != "open to Terrapin" || r.Remediation != "upgrade" {
+		t.Fatalf("got %+v", r)
 	}
 }
 

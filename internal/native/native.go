@@ -220,7 +220,10 @@ func RunHost(ctx context.Context, st *store.Store, scanID int64, env *Env, order
 			// end-of-life database that also lacks TLS) must not have them merged
 			// into one by the shared fingerprint: later ones are keyed by title.
 			pk := fmt.Sprintf("%d/%s", mf.Port, mf.Proto)
-			if f.Key != "" {
+			if len(mf.CVEs) > 0 {
+				// A CVE is its own identity: the version matcher's finding for the same CVE on this port is the same finding.
+				mf.Fingerprint = correlate.Fingerprint(env.Address, mf.Port, mf.Proto, mf.CVEs, "")
+			} else if f.Key != "" {
 				mf.Fingerprint = correlate.Fingerprint(env.Address, mf.Port, mf.Proto, nil, correlate.CheckKey("native", c.ID+"#"+f.Key))
 			} else if seen[pk] {
 				mf.Fingerprint = correlate.Fingerprint(env.Address, mf.Port, mf.Proto, nil, correlate.CheckKey("native", c.ID+"#"+f.Title))
