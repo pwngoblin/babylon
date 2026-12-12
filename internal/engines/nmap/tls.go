@@ -111,6 +111,8 @@ func parseCiphers(s xScript, t *model.TLS) {
 						ci.Name = e.Value
 					case "strength":
 						ci.Strength = e.Value
+					case "kex_info":
+						ci.KexInfo = e.Value
 					}
 				}
 				if ci.Name != "" {

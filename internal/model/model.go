@@ -70,6 +70,7 @@ type TLSProtocol struct {
 type TLSCipher struct {
 	Name     string
 	Strength string
+	KexInfo  string `json:",omitempty"` // key exchange size from ssl-enum-ciphers, e.g. "dh 1024", "secp256r1", "rsa 2048"
 }
 
 // Finding is the normalized, engine-independent vulnerability record

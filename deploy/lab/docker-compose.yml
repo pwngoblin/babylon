@@ -265,3 +265,8 @@ services:
   java-debug:            # JDK RMI registry and a JVM with JDWP listening: BBL-TCP-0011/0012
     build: {context: java}
     ports: ["127.0.0.1:1099:1099", "127.0.0.1:5005:5005"]
+
+  weak-tls:              # SSLv3, TLS 1.0/1.1, RC4, 3DES, NULL and anonymous suites, DH 1024, self-signed SHA-1 RSA-1024
+    build: {context: weaktls}
+    platform: linux/amd64   # jessie has no arm64 image
+    ports: ["127.0.0.1:14443:443"]

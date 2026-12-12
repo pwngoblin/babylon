@@ -17,7 +17,7 @@ scan:
   targets: [127.0.0.1]
   timing: fast-lan
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005,14443"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -92,8 +92,20 @@ expected:
   - {id: telnet-service, port: 23, title: "Cleartext Telnet Service", min_confidence: confirmed}
   - {id: java-rmi-registry, port: 1099, title: "Java RMI registry accepts connections", min_confidence: confirmed, needs: allow-active}
   - {id: jdwp-open, port: 5005, title: "Java Debug Wire Protocol is reachable", min_confidence: confirmed, needs: allow-active}
+  # ---- one finding per TLS weakness (nginx on Debian jessie, OpenSSL 1.0.1t; checked with ssl-enum-ciphers by hand) ----
+  - {id: weak-tls-tls10, port: 14443, title: "TLS Version 1.0 Protocol Enabled", min_confidence: confirmed}
+  - {id: weak-tls-tls11, port: 14443, title: "TLS Version 1.1 Protocol Enabled", min_confidence: confirmed}
+  - {id: weak-tls-sweet32, port: 14443, title: "SWEET32", min_confidence: confirmed}
+  - {id: weak-tls-rc4, port: 14443, title: "TLS RC4 Cipher Suites Supported", min_confidence: confirmed}
+  - {id: weak-tls-null, port: 14443, title: "TLS NULL Cipher Suites Supported", min_confidence: confirmed}
+  - {id: weak-tls-anon, port: 14443, title: "TLS Anonymous Cipher Suites Supported", min_confidence: confirmed}
+  - {id: weak-tls-logjam, port: 14443, title: "Logjam", min_confidence: confirmed}
+  - {id: weak-tls-self-signed, port: 14443, title: "TLS Self-Signed Certificate", min_confidence: confirmed}
+  - {id: weak-tls-weak-hash, port: 14443, title: "TLS Certificate Signed With a Weak Hash", min_confidence: confirmed}
+  - {id: weak-tls-short-rsa, port: 14443, title: "TLS Certificate Uses a Short RSA Key", min_confidence: confirmed}
 
 forbidden:
+  - {id: weak-tls-no-sslv3, port: 14443, title: "SSL Version 3", reason: "jessie's OpenSSL 1.0.1t refuses SSLv3 (ssl-enum-ciphers lists TLS 1.0 to 1.2 only)"}
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}
   - {id: apache-cves-on-nginx, port: 18082, product: "apache", reason: "CVE matching must not cross products"}
   - {id: nginx-cves-on-apache, port: 18081, product: "nginx", reason: "CVE matching must not cross products"}
