@@ -239,3 +239,38 @@ func TestConfidenceFollowsTheLatestScan(t *testing.T) {
 		t.Fatalf("version and behaviour in one scan confirm: %+v", r)
 	}
 }
+
+// A grouped finding's CVE list follows the latest scan too: CVEs a newer scan no longer reports (corrected advisory
+// data or matcher) leave it, and reports within one scan add up.
+func TestGroupedCVEListFollowsTheLatestScan(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "basic", []string{"x"}, map[string]any{})
+	b, _ := s.CreateScan(ctx, "b", "basic", []string{"x"}, map[string]any{})
+	fp := correlate.Fingerprint("10.0.0.5", 8080, "tcp", nil, "distro-revision:nginx:1.22.1")
+	rec := func(scan int64, cves ...string) {
+		t.Helper()
+		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Port: 8080, Proto: "tcp",
+			Title: "nginx 1.22.1: CVEs fixed in package updates", Severity: "medium", CVEs: cves, Confidence: model.ConfTentative,
+			Detection: "version", Engine: "banner-advisory", EngineRef: "distro-revision:nginx"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cves := func(scan int64) []string {
+		t.Helper()
+		rows, _ := s.ListFindings(ctx, scan, "")
+		if len(rows) != 1 {
+			t.Fatalf("rows=%+v", rows)
+		}
+		return rows[0].CVEs
+	}
+	rec(a, "CVE-2022-41741", "CVE-2023-44487", "CVE-2024-7347")
+	rec(b, "CVE-2023-44487", "CVE-2024-7347") // the newer scan no longer reports CVE-2022-41741
+	if got := cves(b); len(got) != 2 {
+		t.Fatalf("stale CVE kept: %v", got)
+	}
+	rec(b, "CVE-2025-0001") // a second report in the same scan adds
+	if got := cves(b); len(got) != 3 {
+		t.Fatalf("same-scan reports must add up: %v", got)
+	}
+}

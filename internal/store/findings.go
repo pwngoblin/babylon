@@ -105,6 +105,13 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			if !seenThisScan {
 				sev, conf, detection = f.Severity, f.Confidence, f.Detection
 				curConf, curDet = f.Confidence, f.Detection
+				// Its CVE list too: a grouped finding (one fingerprint, many CVEs) would otherwise keep CVEs that newer
+				// advisory data or a corrected matcher no longer reports. Later reports in the same scan add to it.
+				if len(f.CVEs) > 0 {
+					if _, err := tx.Exec(`DELETE FROM finding_cve WHERE finding_id=?`, fid); err != nil {
+						return err
+					}
+				}
 			}
 			if model.SeverityRank(f.Severity) > model.SeverityRank(sev) {
 				sev = f.Severity
