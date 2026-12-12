@@ -1,5 +1,5 @@
 # Deliberately weak TLS for the granular TLS findings: nginx on Debian jessie (OpenSSL 1.0.1t), which still implements
-# SSLv3, RC4, 3DES, NULL and anonymous suites (export suites were compiled out in 1.0.1s, so FREAK is unit-tested only).
+# SSLv3, RC4, 3DES, NULL and anonymous suites (export suites were compiled out in 1.0.1s; the heartbleed service shows FREAK).
 # The certificate (self-signed, SHA-1, RSA 1024) and a 1024-bit Diffie-Hellman group are made in a modern stage.
 FROM alpine:3.20 AS keys
 RUN apk add --no-cache openssl && mkdir /out \
