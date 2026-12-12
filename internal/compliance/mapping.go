@@ -81,6 +81,8 @@ var builtin = map[string][]string{
 	"epmd-exposed":         {"AC-3", "CM-7"},
 	"etcd-open":            {"AC-3"},
 	"ftp-anon":             {"AC-3"},
+	"http-cookie-flags":    {"SC-8"},
+	"http-internal-ip":     {"SC-7"},
 	"http-hsts-missing":    {"SC-8"},
 	"http-page":            {"SC-8", "CM-6"},
 	"http-trace":           {"CM-7"},
