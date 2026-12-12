@@ -1,23 +1,7 @@
 schema: 1
 checks:
-  - id: BBL-TCP-0001
-    name: SSH protocol version 1 supported
-    family: Misc.
-    severity: high
-    kind: probe
-    transport: tcp
-    when: { services: [ssh], ports: [22] }
-    steps:
-      - { read: 128, expect: { body: '^SSH-1\.(?P<proto>\d+)-' } }
-    finding:
-      title: SSH server accepts protocol version 1
-      synopsis: The SSH server advertises protocol 1.${proto}, which is cryptographically broken.
-      description: SSH protocol 1 has known design flaws that allow session hijacking and man-in-the-middle attacks. Version string 1.99 means the server still accepts protocol 1 clients.
-      remediation: Set "Protocol 2" in sshd_config (or upgrade to OpenSSH 7.4 or later, which removed protocol 1).
-    controls: ["NIST-800-53:SC-8", "NIST-800-53:SC-13"]
-    tests:
-      - { name: v1-compat, want: finding, responses: [{ data: "SSH-1.99-OpenSSH_3.9p1\n" }] }
-      - { name: v2, want: none, responses: [{ data: "SSH-2.0-OpenSSH_9.6\r\n" }] }
+  # BBL-TCP-0001 (SSH protocol 1 from the port-22 banner) retired 2026-12-12: the native ssh-keys check reports it
+  # from Nmap's sshv1 script on any port, with CVEs; both together gave two findings for one issue. Do not reuse the ID.
 
   - id: BBL-TCP-0002
     name: SMTP VRFY command enabled

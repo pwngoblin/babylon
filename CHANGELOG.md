@@ -33,6 +33,7 @@
 - Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
 - Assets named "address:port" (from Nuclei targets without a scheme) no longer appear; existing ones are merged into their host by a database migration. Web UI: offset severity cards, "1 root causes", raw stage names.
 - Merge resolutions on 2026-12-12 had dropped the host-name certificate check from the list of checks that run, the SSH key check's compliance mapping and six changelog lines; all restored, and a test now fails when a check is defined but not registered.
+- SSH protocol 1 was reported twice (pack rule BBL-TCP-0001 from the port-22 banner, and the new `ssh-keys` check from Nmap's `sshv1`); the pack rule is retired.
 
 ## 0.1.2 (2026-12-11)
 

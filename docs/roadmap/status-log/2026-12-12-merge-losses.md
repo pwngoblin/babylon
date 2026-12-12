@@ -30,6 +30,10 @@ Two branches doing that always conflict, and resolving by picking a side silentl
 - New test `TestEveryDefinedCheckIsRegistered` parses the native package and fails if any `Check{ID: …}` literal is
   not returned by `Builtin()`; it fails on main as it was and passes now.
 
+## Also fixed
+SSH protocol 1 was reported twice: pack rule BBL-TCP-0001 (port-22 banner) and the `ssh-keys` check from #181
+(Nmap `sshv1`, any port, with CVEs). The pack rule is retired; its ID stays reserved.
+
 ## Process rule
 Branches are brought up to date with main locally (`git merge origin/main`, tests, push) before the user merges, so
 no conflict is ever resolved in the browser. After a round of merges, every remaining open PR gets main merged in
