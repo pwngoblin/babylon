@@ -113,6 +113,9 @@ services:
 
   tftp-open:             # TFTP server (no authentication by design)
     image: kalaksi/tftpd
+    # The image listens on 1069 by default; the probe (and the world) uses 69. Until 2026-12-11 this mapped 69 to a port
+    # nothing listened on, so the lab never had a TFTP server (#56).
+    environment: {TFTPD_BIND_ADDRESS: "0.0.0.0:69"}
     ports: ["127.0.0.1:69:69/udp"]
 
   snmp-public:           # SNMP v2c, community "public"

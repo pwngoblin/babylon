@@ -220,6 +220,13 @@ func RunHost(ctx context.Context, st *store.Store, scanID int64, env *Env, order
 			if err := st.RecordFinding(ctx, scanID, mf); err != nil {
 				return err
 			}
+			// A UDP probe that got a protocol answer proves the port open, which nmap may only have
+			// called open|filtered (or not listed at all).
+			if mf.Proto == "udp" && mf.Port > 0 {
+				if err := st.ConfirmUDPOpen(ctx, scanID, env.AssetID, mf.Port, udpServiceName[mf.Port]); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -265,3 +272,6 @@ func solution(rem string) string {
 	}
 	return "Mitigation"
 }
+
+// udpServiceName names the services the native UDP probes speak, for ports they confirm open.
+var udpServiceName = map[int]string{53: "domain", 69: "tftp", 123: "ntp", 161: "snmp", 500: "isakmp", 623: "asf-rmcp"}

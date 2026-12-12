@@ -338,3 +338,34 @@ func (s *Store) SetServiceVersion(ctx context.Context, scanID, assetID int64, po
 		return err
 	})
 }
+
+// UDPUnanswered returns the hosts that have UDP ports nmap could only call open|filtered (no reply). Native UDP
+// probes speak the protocol themselves (TFTP answers from a new source port, which nmap's version scan never sees),
+// so such hosts still get them even when nothing on the host is plainly open.
+func (s *Store) UDPUnanswered(ctx context.Context, scanID int64) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT a.address FROM service v JOIN asset a ON a.id=v.asset_id
+		WHERE v.scan_id=? AND v.proto='udp' AND v.state='open|filtered' ORDER BY a.id`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ConfirmUDPOpen records that a UDP port answered a protocol probe: an open|filtered (or missing) row becomes open.
+func (s *Store) ConfirmUDPOpen(ctx context.Context, scanID, assetID int64, port int, name string) error {
+	return s.W.Do(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO service(scan_id, asset_id, port, proto, state, name) VALUES(?,?,?,'udp','open',?)
+			ON CONFLICT(scan_id, asset_id, port, proto) DO UPDATE SET state='open', name=COALESCE(service.name, excluded.name)`,
+			scanID, assetID, port, nullable(name))
+		return err
+	})
+}
