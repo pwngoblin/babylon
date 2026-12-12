@@ -197,6 +197,6 @@ func probeChecks() []Check {
 	for _, p := range apiProbes {
 		out = append(out, probeCheck(p))
 	}
-	out = append(out, hstsMissing)
+	out = append(out, hstsMissing, httpPage)
 	return append(out, infraChecks()...)
 }
