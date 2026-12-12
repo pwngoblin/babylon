@@ -102,6 +102,7 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM finding_occurrence WHERE finding_id=? AND scan_id=?)`, fid, scanID).Scan(&seenThisScan); err != nil {
 				return err
 			}
+			rowDet := curDet // what the stored text came from, before this report
 			if !seenThisScan {
 				sev, conf, detection = f.Severity, f.Confidence, f.Detection
 				curConf, curDet = f.Confidence, f.Detection
@@ -126,13 +127,38 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 				(curDet == "behaviour" && f.Detection == "version" && model.ConfidenceRank(curConf) >= firm) {
 				conf = model.ConfConfirmed
 			}
+			// The same CVE found two ways on one port (a version match and a check that read the configuration or saw the
+			// behaviour) is one finding. Its text comes from the stronger, non-version report: "SSH Terrapin Prefix
+			// Truncation Weakness" with the algorithms that prove it, not "CVE-2023-48795: OpenSSH 8.4".
+			if f.Detection != "version" && rowDet == "version" &&
+				(!seenThisScan || model.ConfidenceRank(f.Confidence) > model.ConfidenceRank(curConf)) {
+				if _, err := tx.Exec(`UPDATE finding SET title=?, family=COALESCE(?,family), synopsis=COALESCE(?,synopsis),
+					description=COALESCE(?,description), remediation=COALESCE(?,remediation) WHERE id=?`,
+					f.Title, nullable(f.Family), nullable(f.Synopsis), nullable(f.Description), nullable(f.Remediation), fid); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`DELETE FROM finding_snapshot WHERE finding_id=? AND scan_id=?`, fid, scanID); err != nil {
+					return err
+				}
+				if f.Synopsis != "" {
+					curSyn = sql.NullString{String: f.Synopsis, Valid: true}
+				}
+				if f.Remediation != "" {
+					curRem = sql.NullString{String: f.Remediation, Valid: true}
+				}
+				if f.Description != "" {
+					curDesc = f.Description
+				}
+				curTitle = f.Title
+			}
 			// Version-based findings name the product and version in their text. If this scan saw a different one than
 			// the stored row (the host was upgraded and is still affected, or another server now answers on the port),
 			// keep this scan's text for this scan only: the first report in the scan wins (INSERT OR IGNORE). Package
 			// findings did this from the start; network ones did not, and the Vulhub baseline showed MySQL 5.5.23 CVEs
 			// titled "MariaDB 5.5.5-10.5.29" and SambaCry on Samba 4.6.3 titled "Samba smbd 4", text from an
 			// earlier scan of a different server on the same port.
-			if (f.Engine == "audit" || f.Detection == "version") && f.Version != "" && (f.Version != curVer || f.Title != curTitle) {
+			if (f.Engine == "audit" || f.Detection == "version") && f.Version != "" && (f.Version != curVer || f.Title != curTitle) &&
+				!(seenThisScan && rowDet != "version" && f.Detection == "version") { // a stronger report named it in this scan
 				if _, err := tx.Exec(`INSERT OR IGNORE INTO finding_snapshot(finding_id,scan_id,title,synopsis,description,remediation,product,version)
 					VALUES(?,?,?,?,?,?,?,?)`, fid, scanID, f.Title, nullable(f.Synopsis), nullable(f.Description), nullable(f.Remediation), nullable(f.Product), nullable(f.Version)); err != nil {
 					return err
