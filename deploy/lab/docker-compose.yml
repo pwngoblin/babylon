@@ -96,6 +96,7 @@ services:
     image: cassandra:5.0
     environment: {MAX_HEAP_SIZE: 512M, HEAP_NEWSIZE: 128M}
     ports: ["127.0.0.1:9042:9042"]
+    restart: unless-stopped # OOM-killed 2026-12-12 while lab images were building
     healthcheck:         # the port opens long before CQL is served; `lab up --wait` waits for this
       test: ["CMD", "cqlsh", "-e", "describe keyspaces"]
       interval: 10s
@@ -188,7 +189,9 @@ services:
   tomcat-ajp:            # Tomcat 8.5.50: AJP connector open on all interfaces (Ghostcat precondition) and end-of-life 8.5
     image: tomcat:8.5.50-jdk8
     platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated
+    environment: {CATALINA_OPTS: "-Xmx192m"}   # JDK 8 defaults to a quarter of the VM; OOM-killed 2026-12-12
     ports: ["127.0.0.1:18084:8080", "127.0.0.1:8009:8009"]
+    restart: unless-stopped
 
   systemd-host:          # Ubuntu 22.04 booted with systemd: the service-enablement rules (LNX-SVC-*) need a real unit list
     build: {context: systemd}
@@ -287,7 +290,9 @@ services:
 
   solr-open:             # Solr 8 with no authentication plugin: solr-admin-open
     image: solr:8.11
+    environment: {SOLR_HEAP: 256m}   # default 512m; the lab shares one 7.7 GB Docker VM
     ports: ["127.0.0.1:8983:8983"]
+    restart: unless-stopped
 
   jupyter-open:          # Jupyter Notebook with an empty token and password: jupyter-open
     build: {context: jupyter}
