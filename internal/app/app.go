@@ -184,7 +184,21 @@ func (a *App) Create(ctx context.Context, req Request) (int64, error) {
 	} else if a.DB != nil {
 		po.SSHLabel = a.DB.Label
 	}
-	return a.St.CreateScan(ctx, req.Name, req.Template, targets, po)
+	id, err := a.St.CreateScan(ctx, req.Name, req.Template, targets, po)
+	if err != nil {
+		return 0, err
+	}
+	// Nmap gets the address the guard resolved (so DNS cannot move the scan out of scope); keep the name the user
+	// gave, which certificates are judged against.
+	for _, t := range resolved {
+		if t.Hostname == "" || t.Prefix.Bits() != t.Prefix.Addr().BitLen() {
+			continue
+		}
+		if err := a.St.SetScanName(ctx, id, t.Prefix.Addr().String(), t.Hostname); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
 }
 
 func prefixString(p netip.Prefix) string {

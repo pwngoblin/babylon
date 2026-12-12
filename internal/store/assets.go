@@ -167,6 +167,9 @@ func (s *Store) UpdateAsset(ctx context.Context, address string, u AssetUpdate) 
 	if strings.TrimSpace(address) == "" {
 		return fmt.Errorf("address is required")
 	}
+	if hostOnly(address) != address {
+		return fmt.Errorf("%q names a port; give the host address only", address)
+	}
 	if u.Criticality != nil && (*u.Criticality < CritLow || *u.Criticality > CritCritical) {
 		return fmt.Errorf("criticality out of range")
 	}
