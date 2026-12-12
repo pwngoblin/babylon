@@ -37,13 +37,7 @@ var sshKeys = Check{
 			if len(short) == 0 {
 				continue
 			}
-			out = append(out, Finding{Port: h.Service.Port, Proto: h.Service.Proto, Key: "short-hostkey", Severity: "low",
-				Title:    "SSH Host Key Shorter Than 2048 Bits",
-				Synopsis: "The SSH server identifies itself with an RSA or DSA key shorter than 2048 bits.",
-				Description: "Keys of 1024 bits are within reach of well-resourced attackers; a forged host key lets them " +
-					"impersonate the server to clients that trust it.",
-				Remediation: "Generate a new host key (Ed25519, or RSA of at least 3072 bits), remove the short one from HostKey in sshd_config, and tell users the fingerprint changed.",
-				Evidence:    strings.Join(short, "\n")})
+			out = append(out, shortHostKeyFinding(h.Service.Port, h.Service.Proto, strings.Join(short, "\n")))
 		}
 		return out
 	},
@@ -66,4 +60,14 @@ func shortHostKeys(out string) []string {
 		}
 	}
 	return short
+}
+
+func shortHostKeyFinding(port int, proto, evidence string) Finding {
+	return Finding{Port: port, Proto: proto, Key: "short-hostkey", Severity: "low",
+		Title:    "SSH Host Key Shorter Than 2048 Bits",
+		Synopsis: "The SSH server identifies itself with an RSA or DSA key shorter than 2048 bits.",
+		Description: "Keys of 1024 bits are within reach of well-resourced attackers; a forged host key lets them " +
+			"impersonate the server to clients that trust it.",
+		Remediation: "Generate a new host key (Ed25519, or RSA of at least 3072 bits), remove the short one from HostKey in sshd_config, and tell users the fingerprint changed.",
+		Evidence:    evidence}
 }
