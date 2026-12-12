@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"babylon/internal/model"
@@ -289,6 +290,18 @@ func (s *Store) KBList(ctx context.Context, scanID, assetID int64, key string) (
 	return out, json.Unmarshal([]byte(v), &out)
 }
 
+// KeyScanName is the KB key holding the host name the user scanned the host by.
+const KeyScanName = "Host/scan-name"
+
+// SetScanName records the name a target was given by, for the address it resolved to.
+func (s *Store) SetScanName(ctx context.Context, scanID int64, address, name string) error {
+	id, err := s.AssetID(ctx, address)
+	if err != nil {
+		return err
+	}
+	return s.SetKB(ctx, scanID, id, KeyScanName, strings.TrimSuffix(strings.ToLower(name), "."), "target")
+}
+
 // ScriptKey is the knowledge-base key holding an NSE script's output.
 func ScriptKey(port int, proto, script string) string {
 	return fmt.Sprintf("Script/%d/%s/%s", port, proto, script)
@@ -306,6 +319,7 @@ type TLSRow struct {
 	KeyType   string
 	KeyBits   int
 	Weak      []string
+	SANs      []string            // DNS subject alternative names
 	Protocols []model.TLSProtocol // every protocol and cipher ssl-enum-ciphers saw
 }
 
@@ -313,7 +327,7 @@ type TLSRow struct {
 func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRow, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT v.port, v.proto, COALESCE(t.subject,''), COALESCE(t.issuer,''), COALESCE(t.not_before,''),
 		COALESCE(t.not_after,''), COALESCE(t.sig_algo,''), COALESCE(t.key_type,''), COALESCE(t.key_bits,0), COALESCE(t.weak_json,'[]'),
-		COALESCE(t.protocols_json,'[]')
+		COALESCE(t.protocols_json,'[]'), COALESCE(t.sans,'[]')
 		FROM tls_info t JOIN service v ON v.id=t.service_id WHERE v.scan_id=? AND v.asset_id=? ORDER BY v.port`, scanID, assetID)
 	if err != nil {
 		return nil, err
@@ -322,13 +336,14 @@ func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRo
 	var out []TLSRow
 	for rows.Next() {
 		var r TLSRow
-		var weak, protos string
+		var weak, protos, sans string
 		if err := rows.Scan(&r.Port, &r.Proto, &r.Subject, &r.Issuer, &r.NotBefore, &r.NotAfter, &r.SigAlgo, &r.KeyType, &r.KeyBits,
-			&weak, &protos); err != nil {
+			&weak, &protos, &sans); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(weak), &r.Weak)
 		_ = json.Unmarshal([]byte(protos), &r.Protocols)
+		_ = json.Unmarshal([]byte(sans), &r.SANs)
 		out = append(out, r)
 	}
 	return out, rows.Err()

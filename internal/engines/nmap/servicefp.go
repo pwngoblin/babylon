@@ -23,6 +23,15 @@ var fingerprintSignatures = []struct {
 	// 1.0 plain or TLS.
 	{"amqp", regexp.MustCompile(`%r\([A-Za-z0-9]+,8,"AMQP(\\0\\0\\t\\x01|\\x03\\x01\\0\\0|\\0\\x01\\0\\0|\\x02\\x01\\0\\0)"\)`),
 		"AMQP protocol header in the reply to Nmap's probes"},
+	// Cassandra's native protocol answers a frame it cannot parse with a CQL ERROR frame: a response header byte
+	// (0x81-0x86 for protocol versions 1-6), then the fixed message naming the versions it supports. Measured on
+	// Cassandra 5.0 on 9042, which light version detection leaves unnamed.
+	{"cassandra", regexp.MustCompile(`%r\([A-Za-z0-9]+,[0-9A-F]+,"\\x8[1-6]\\0[^"]{0,48}Invalid\\x20or\\x20unsupported\\x20protocol\\x20version`),
+		"CQL error frame in the reply to Nmap's probes"},
+	// A reply to Nmap's HTTP probes that starts with an HTTP status line is an HTTP server, whatever Nmap's light match
+	// table made of it (OWASP Juice Shop, an Express app, came back "unknown" on 13000).
+	{"http", regexp.MustCompile(`%r\((GetRequest|HTTPOptions|FourOhFourRequest),[0-9A-F]+,"HTTP/1\\\.[01]\\x20[1-5][0-9][0-9]\\x20`),
+		"HTTP status line in the reply to Nmap's HTTP probes"},
 }
 
 // identifyFromFingerprint names an unrecognized service whose fingerprint holds a known protocol header.

@@ -93,15 +93,17 @@ func TestVersionPlusBehaviourBecomesConfirmed(t *testing.T) {
 	}
 }
 
-func TestDefaultSortKEVThenConfidenceThenCVSSThenEPSS(t *testing.T) {
+func TestDefaultSortKEVThenSeverityThenConfidenceThenCVSSThenEPSS(t *testing.T) {
 	rows := []FindingRow{
 		{Title: "epss-high", Confidence: "firm", CVSS: f64(7), EPSS: f64(0.9), Severity: "high"},
 		{Title: "epss-low", Confidence: "firm", CVSS: f64(7), EPSS: f64(0.1), Severity: "high"},
 		{Title: "cvss-high", Confidence: "firm", CVSS: f64(9.8), Severity: "critical"},
 		{Title: "confirmed", Confidence: "confirmed", CVSS: f64(5), Severity: "medium"},
+		{Title: "info-confirmed", Confidence: "confirmed", Severity: "info"},
+		{Title: "high-tentative", Confidence: "tentative", CVSS: f64(8), Severity: "high"},
 		{Title: "kev-tentative", KEV: true, Confidence: "tentative", CVSS: f64(3), Severity: "low"},
 	}
-	want := []string{"kev-tentative", "confirmed", "cvss-high", "epss-high", "epss-low"}
+	want := []string{"kev-tentative", "cvss-high", "epss-high", "epss-low", "high-tentative", "confirmed", "info-confirmed"}
 	for i := 0; i < 3; i++ { // order must not depend on input order
 		rows[0], rows[len(rows)-1-i] = rows[len(rows)-1-i], rows[0]
 		got := append([]FindingRow(nil), rows...)

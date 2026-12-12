@@ -42,8 +42,9 @@ func TestParseRealLabScan(t *testing.T) {
 	if p := by[16379]; p.Service.Name != "redis" || p.Service.Version != "5.0.14" {
 		t.Errorf("redis port: %+v", p.Service)
 	}
-	if p := by[13000]; p.Service.Name != "unknown" && p.Service.Name != "" {
-		t.Errorf("juice shop should be unidentified by nmap alone: %+v", p.Service)
+	// Nmap alone leaves Juice Shop unnamed; its reply to Nmap's GET starts with an HTTP status line, so Babylon names it.
+	if p := by[13000]; p.Service.Name != "http" || !strings.Contains(p.Service.ExtraInfo, "identified by Babylon") {
+		t.Errorf("juice shop should be named http from its fingerprint: %+v", p.Service)
 	}
 }
 

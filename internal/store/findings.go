@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ func (s *Store) AssetID(ctx context.Context, address string) (int64, error) {
 }
 
 func assetID(tx *sql.Tx, address string) (int64, error) {
+	address = hostOnly(address)
 	var id int64
 	err := tx.QueryRow(`SELECT id FROM asset WHERE address=?`, address).Scan(&id)
 	if err == nil {
@@ -39,6 +41,15 @@ func assetID(tx *sql.Tx, address string) (int64, error) {
 		return 0, err
 	}
 	return r.LastInsertId()
+}
+
+// hostOnly strips a port an engine left on an IP address ("10.0.0.5:8080"): an asset is a host. Host names and bare
+// IPv6 addresses are kept as given.
+func hostOnly(address string) string {
+	if h, _, err := net.SplitHostPort(address); err == nil && net.ParseIP(h) != nil {
+		return h
+	}
+	return address
 }
 
 // RecordFinding stores a finding detection for a scan. Findings are global by
@@ -487,6 +498,11 @@ func PriorityLess(x, y FindingRow) bool {
 	if x.Criticality != y.Criticality { // a finding on a crown-jewel asset outranks the same finding elsewhere
 		return x.Criticality > y.Criticality
 	}
+	// Severity before confidence, as Nessus orders a report: ranking confidence first put a confirmed INFO above a
+	// possible CRITICAL. Uncertain findings carry their "possible" mark, and avoid-false-alarms accuracy hides them.
+	if sx, sy := model.SeverityRank(x.Severity), model.SeverityRank(y.Severity); sx != sy {
+		return sx > sy
+	}
 	if cx, cy := model.ConfidenceRank(x.Confidence), model.ConfidenceRank(y.Confidence); cx != cy {
 		return cx > cy
 	}
@@ -498,9 +514,6 @@ func PriorityLess(x, y FindingRow) bool {
 	}
 	if ex, ey := deref(x.EPSS), deref(y.EPSS); ex != ey {
 		return ex > ey
-	}
-	if sx, sy := model.SeverityRank(x.Severity), model.SeverityRank(y.Severity); sx != sy {
-		return sx > sy
 	}
 	if x.Address != y.Address {
 		return x.Address < y.Address
