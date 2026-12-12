@@ -16,9 +16,10 @@ import (
 
 // httpPage reads each web service's entry page once (GET /, following up to three redirects that stay on the same
 // host and port) and reports what Nessus reports from it: a page any site can frame (clickjacking), and a password
-// field served over plain HTTP. One request per redirect step, no form is submitted.
+// field served over plain HTTP, and an outdated jQuery the page loads (jquery.go). One request per redirect step, plus
+// at most one for an unversioned same-service jquery.js; no form is submitted.
 var httpPage = Check{
-	ID: "http-page", Name: "Web entry page: framing and cleartext password forms", Family: "Web Servers", Safety: policy.SafetyProbe,
+	ID: "http-page", Name: "Web entry page: framing, cleartext password forms, outdated jQuery", Family: "Web Servers", Safety: policy.SafetyProbe,
 	Needs: func(e *Env) string {
 		if len(webServices(e)) == 0 {
 			return "no HTTP service"
@@ -37,6 +38,21 @@ var httpPage = Check{
 				continue
 			}
 			out = append(out, pageFindings(s.Port, pg)...)
+			if pg.status == 200 && isHTML(pg) {
+				v, src := jqueryVersion(pg.body)
+				if v == "" {
+					if u := jqueryFile(pg.url, pg.body); u != "" {
+						if bv, ok := fetchJQueryBanner(u); ok {
+							v, src = bv, "banner of "+u
+						}
+					}
+				}
+				if v != "" {
+					if f := jqueryFinding(s.Port, v, src); f != nil {
+						out = append(out, *f)
+					}
+				}
+			}
 		}
 		return out
 	},
