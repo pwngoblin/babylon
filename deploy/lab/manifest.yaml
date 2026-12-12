@@ -40,6 +40,8 @@ expected:
   - {id: juice-shop-detected, port: 13000, title: "juice", min_confidence: confirmed, needs: nuclei}
   - {id: security-headers, port: 13000, title: "security headers", min_confidence: confirmed, needs: nuclei}
   - {id: dvwa-exposure, port: 18083, title: "dvwa|phpinfo|configuration", min_confidence: confirmed, needs: nuclei}
+  - {id: dvwa-cleartext-login, port: 18083, title: "Web Server Transmits Cleartext Credentials", min_confidence: firm, needs: allow-active, note: "DVWA's login page over plain HTTP"}
+  - {id: dvwa-clickjacking, port: 18083, title: "Clickjacking", min_confidence: firm, needs: allow-active, note: "no X-Frame-Options or frame-ancestors"}
   # ---- misconfiguration (native checks and NSE) ----
   # ---- mail, Tomcat and DNS services added 2026-12-02 (each verified by hand and by a real scan before it was listed) ----
   - {id: smtp-vrfy, port: 12525, title: "answers VRFY", min_confidence: confirmed}
@@ -107,6 +109,7 @@ expected:
   - {id: private-ca-untrusted, port: 14444, title: "TLS Certificate Cannot Be Trusted", min_confidence: confirmed, needs: allow-active, note: "leaf and issuing CA sent; the lab root is in no trust store"}
 
 forbidden:
+  - {id: solr-not-framable, port: 8983, title: "Clickjacking", reason: "Solr sends CSP frame-ancestors 'none' and X-Frame-Options"}
   - {id: private-ca-no-other-tls-issue, port: 14444, title: "^TLS (Version|Self-Signed|Certificate (Expired|Signed|Uses)|.*Cipher Suites)", reason: "modern TLS 1.2/1.3 with a valid ECDSA certificate: only its trust is wrong"}
   - {id: weak-tls-no-sslv3, port: 14443, title: "SSL Version 3", reason: "jessie's OpenSSL 1.0.1t refuses SSLv3 (ssl-enum-ciphers lists TLS 1.0 to 1.2 only)"}
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}

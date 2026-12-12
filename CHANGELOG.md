@@ -9,7 +9,7 @@
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
 
 ### Added
-- SSH: servers that still accept protocol version 1, and RSA or DSA host keys shorter than 2048 bits, are reported (from Nmap's default `sshv1` and `ssh-hostkey` scripts; no extra traffic).
+- Web: pages that any site can frame (clickjacking) and login forms served over plain HTTP are reported (with `--allow-active`; one GET of the entry page per web service, redirects followed only on the same service).
 - TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
