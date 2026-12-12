@@ -76,23 +76,39 @@ func tlsFindings(port int, f TLSFacts, now time.Time) []Finding {
 	return tlsIssueFindings(port, "tcp", v, now)
 }
 
-// tlsServices lists TLS ports Nmap's scripts did not describe: tls-weakness reports those from Nmap's richer data, and
-// probing them again would report every weakness twice.
-func tlsServices(e *Env) []store.ServiceInfo {
-	described := map[int]bool{}
+// tlsTarget is a TLS port to probe. certOnly marks a port whose protocols Nmap described but whose certificate it did
+// not (ssl-cert is silent when the server picks an anonymous suite): only certificate findings come from the probe.
+type tlsTarget struct {
+	store.ServiceInfo
+	certOnly bool
+}
+
+// certKeys are the tlsIssueFindings keys that judge the certificate rather than protocols or ciphers.
+var certKeys = map[string]bool{"cert-expired": true, "cert-not-yet-valid": true, "cert-expiring": true, "self-signed": true, "weak-hash": true, "short-rsa": true}
+
+// tlsServices lists TLS ports Nmap's scripts did not fully describe: tls-weakness reports what Nmap saw, and probing
+// it again would report every weakness twice.
+func tlsServices(e *Env) []tlsTarget {
+	protos, cert := map[int]bool{}, map[int]bool{}
 	for _, t := range e.TLS {
-		if t.Proto == "tcp" && (len(t.Protocols) > 0 || t.Subject != "") {
-			described[t.Port] = true
+		if t.Proto != "tcp" {
+			continue
+		}
+		if len(t.Protocols) > 0 {
+			protos[t.Port] = true
+		}
+		if t.Subject != "" {
+			cert[t.Port] = true
 		}
 	}
-	var out []store.ServiceInfo
+	var out []tlsTarget
 	for _, s := range e.Services {
-		if s.Proto != "tcp" || described[s.Port] {
+		if s.Proto != "tcp" || cert[s.Port] {
 			continue
 		}
 		n := strings.ToLower(s.Name)
 		if s.Tunnel == "ssl" || strings.Contains(n, "https") || strings.Contains(n, "ssl") || s.Port == 443 || s.Port == 8443 {
-			out = append(out, s)
+			out = append(out, tlsTarget{s, protos[s.Port]})
 		}
 	}
 	return out
@@ -110,7 +126,11 @@ var tlsProbe = Check{
 		var out []Finding
 		for _, s := range tlsServices(e) {
 			if f, ok := probeTLS(net.JoinHostPort(e.Address, strconv.Itoa(s.Port))); ok {
-				out = append(out, tlsFindings(s.Port, f, e.Now)...)
+				for _, x := range tlsFindings(s.Port, f, e.Now) {
+					if !s.certOnly || certKeys[x.Key] {
+						out = append(out, x)
+					}
+				}
 			}
 		}
 		return out

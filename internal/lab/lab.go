@@ -195,12 +195,15 @@ func (m Match) matches(f store.FindingRow) bool {
 // Options tell Evaluate which optional capabilities the scan had.
 type Options struct {
 	Capabilities map[string]bool // allow-active, deep, credentialed, root
+	// DownTCP lists TCP ports whose lab service did not accept a connection around the scan. Their expectations are
+	// not measured (a dead container is not a detection miss) and the run fails, saying which.
+	DownTCP map[int]bool
 }
 
 // Outcome of one expectation.
 type Outcome struct {
 	ID      string `json:"id"`
-	Status  string `json:"status"` // hit | miss | weak | skipped
+	Status  string `json:"status"` // hit | miss | weak | skipped | down
 	Detail  string `json:"detail,omitempty"`
 	Matched string `json:"matched,omitempty"`
 }
@@ -211,6 +214,7 @@ type Report struct {
 	Expected       int       `json:"expected"` // counted (not skipped)
 	Hits           int       `json:"hits"`
 	Skipped        int       `json:"skipped"`
+	Down           int       `json:"down"` // expectations whose service was not running
 	Recall         float64   `json:"recall"`
 	ForbiddenHits  []Outcome `json:"forbidden_hits"`
 	Findings       int       `json:"findings"`
@@ -234,6 +238,17 @@ func Evaluate(m *Manifest, rows []store.FindingRow, opt Options) *Report {
 				}
 			}
 			r.Skipped++
+			r.Outcomes = append(r.Outcomes, o)
+			continue
+		}
+		if e.Match.Port != 0 && !strings.EqualFold(e.Match.Proto, "udp") && opt.DownTCP[e.Match.Port] {
+			o.Status, o.Detail = "down", fmt.Sprintf("nothing accepted connections on port %d", e.Match.Port)
+			for _, f := range rows {
+				if e.Match.matches(f) {
+					used[f.ID] = true
+				}
+			}
+			r.Down++
 			r.Outcomes = append(r.Outcomes, o)
 			continue
 		}
@@ -293,6 +308,10 @@ func Evaluate(m *Manifest, rows []store.FindingRow, opt Options) *Report {
 		r.Pass = false
 		r.Failures = append(r.Failures, fmt.Sprintf("recall %.0f%% is below the required %.0f%%", r.Recall*100, m.Thresholds.MinRecall*100))
 	}
+	if r.Down > 0 {
+		r.Pass = false
+		r.Failures = append(r.Failures, fmt.Sprintf("%d expectation(s) not measured: their lab service was down (docker compose ps)", r.Down))
+	}
 	if len(r.ForbiddenHits) > m.Thresholds.MaxForbidden {
 		r.Pass = false
 		r.Failures = append(r.Failures, fmt.Sprintf("%d forbidden finding(s) reported (allowed %d)", len(r.ForbiddenHits), m.Thresholds.MaxForbidden))
@@ -304,7 +323,7 @@ func Evaluate(m *Manifest, rows []store.FindingRow, opt Options) *Report {
 func (r *Report) Text() string {
 	var b strings.Builder
 	for _, o := range r.Outcomes {
-		sym := map[string]string{"hit": "ok  ", "miss": "MISS", "weak": "WEAK", "skipped": "skip"}[o.Status]
+		sym := map[string]string{"hit": "ok  ", "miss": "MISS", "weak": "WEAK", "skipped": "skip", "down": "DOWN"}[o.Status]
 		fmt.Fprintf(&b, "  %s %-34s", sym, o.ID)
 		switch {
 		case o.Matched != "":

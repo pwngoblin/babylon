@@ -33,6 +33,10 @@ type Env struct {
 	Fragile bool
 	// FragileWhy explains Fragile in skip reasons; "" means the user marked the asset.
 	FragileWhy string
+	// UDPUnscanned is true when no UDP port scan ran (it needs privilege). UDP checks then send their one request to
+	// their well-known ports directly, as Nessus's UDP plugins do: a UDP socket needs no privilege, and only a
+	// protocol answer makes a finding.
+	UDPUnscanned bool
 }
 
 // Script returns an Nmap NSE script's output for a service, if it produced any.
@@ -279,4 +283,5 @@ func solution(rem string) string {
 }
 
 // udpServiceName names the services the native UDP probes speak, for ports they confirm open.
-var udpServiceName = map[int]string{53: "domain", 69: "tftp", 123: "ntp", 161: "snmp", 500: "isakmp", 623: "asf-rmcp"}
+var udpServiceName = map[int]string{19: "chargen", 53: "domain", 69: "tftp", 111: "rpcbind", 123: "ntp", 161: "snmp", 500: "isakmp", 623: "asf-rmcp",
+	1900: "upnp", 3702: "ws-discovery", 5353: "mdns", 10001: "ubiquiti-discovery", 11211: "memcache"}

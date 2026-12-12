@@ -2,13 +2,18 @@
 
 ## Unreleased
 
-### Changed
-- TLS: one finding per weakness instead of one "TLS Configuration Weaknesses" item per port, as Nessus reports them: SSLv2, SSLv3 (POODLE), TLS 1.0, TLS 1.1, no TLS 1.2/1.3, SWEET32, RC4, NULL, anonymous and export suites, Diffie-Hellman groups of 1024 bits or less (Logjam), expired, not yet valid, expiring and self-signed certificates, weak signature hashes and short RSA keys, each with its CVEs. SWEET32 and Logjam were not detected before. The Go handshake probe now only covers TLS ports Nmap's scripts did not describe, so nothing is reported twice.
-
 ### Added
+- Services the light version scan leaves unnamed (PostgreSQL on a non-standard port) get one pass of Nmap's default version detection, so the checks that key on the service name run on them.
+- Without root, UDP pack checks send their single request to their well-known ports directly (as the native SNMP, IKE and TFTP probes do); only a protocol answer makes a finding.
+- "r-service (rsh) is likely listening" (tentative) for port 514 seen as tcpwrapped, which is how rshd looks to an unprivileged scanner.
+- `babylon lab run` dials every expected TCP port before and after the scan; expectations whose service was down are reported as DOWN (not missed) and fail the run.
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
 ### Fixed
+- chargen detection matched only a stream that starts at "!"; it now accepts any block of the rotating pattern (TCP and UDP).
+- X11 servers that accept any client are reported from Nmap's own X11 probe ("open") when the x11-access script is silent.
+- A TLS port whose certificate Nmap's ssl-cert did not return (servers that prefer anonymous suites) is probed for its certificate, so expiry, self-signed, weak-hash and short-key findings are no longer lost.
+- The scan summary lists at most six weak TLS suites per port (a legacy server listed over a hundred).
 - **Scope:** the full unauthenticated template's Nmap script selection `(default or safe)` included broadcast scripts, which send to the local network segment whatever the targets are: a lab scan of 127.0.0.1 reached WS-Discovery devices on the LAN. `broadcast` is now a denied category, subtracted from every category expression.
 - A host Nmap abandons at its host timeout comes back with no ports. It was stored as a host with every service closed and the scan reported "completed" (the lab scored 0%, and a diff would have shown every earlier finding as resolved). It is no longer stored, and the port scan job fails with a message, so the scan is "partial".
 - End-of-life pack findings kept the title of the first scan that saw them ("Unsupported Elasticsearch 1.4.2" on a 6.8.23 server): a changed title of a version-based finding is now kept per scan.

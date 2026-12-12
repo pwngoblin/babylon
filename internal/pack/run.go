@@ -96,11 +96,32 @@ func (d *Def) services(e *native.Env) []store.ServiceInfo {
 			out = append(out, s)
 		}
 	}
+	if len(out) == 0 {
+		out = d.directUDP(e)
+	}
+	return out
+}
+
+// directUDP lists the well-known ports a UDP probe check sends to when no UDP port scan ran (see Env.UDPUnscanned).
+func (d *Def) directUDP(e *native.Env) []store.ServiceInfo {
+	if !e.UDPUnscanned || d.Transport != "udp" || d.Kind != "probe" {
+		return nil
+	}
+	var out []store.ServiceInfo
+	for _, p := range d.When.Ports {
+		s := store.ServiceInfo{Address: e.Address, AssetID: e.AssetID, Port: p, Proto: "udp"}
+		if !d.excluded(e, s) {
+			out = append(out, s)
+		}
+	}
 	return out
 }
 
 // inScope reports whether any open service matches the when scope, before when.unless.
 func (d *Def) inScope(e *native.Env) bool {
+	if len(d.directUDP(e)) > 0 {
+		return true
+	}
 	for _, s := range e.Services {
 		if s.Proto == d.proto() && d.matchesScope(s) {
 			return true

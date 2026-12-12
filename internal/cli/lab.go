@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -90,15 +93,15 @@ func labCheck(ctx context.Context, out io.Writer, home, manifestPath string, sca
 		return err
 	}
 	defer a.Close()
-	return labScore(ctx, out, a.St, m, scanID, caps, asJSON)
+	return labScore(ctx, out, a.St, m, scanID, caps, asJSON, nil)
 }
 
-func labScore(ctx context.Context, out io.Writer, st *store.Store, m *lab.Manifest, scanID int64, caps []string, asJSON bool) error {
+func labScore(ctx context.Context, out io.Writer, st *store.Store, m *lab.Manifest, scanID int64, caps []string, asJSON bool, down map[int]bool) error {
 	rows, err := st.ListFindings(ctx, scanID, "")
 	if err != nil {
 		return err
 	}
-	opt := lab.Options{Capabilities: map[string]bool{}}
+	opt := lab.Options{Capabilities: map[string]bool{}, DownTCP: down}
 	for _, c := range caps {
 		opt.Capabilities[c] = true
 	}
@@ -137,6 +140,7 @@ func labRun(ctx context.Context, out io.Writer, home, manifestPath string, asJSO
 	if err != nil {
 		return err
 	}
+	down := labDownTCP(m)
 	fmt.Fprintf(out, "Lab scan %d started\n", id)
 	start := time.Now()
 	res, err := a.Run(ctx, id, false)
@@ -166,5 +170,35 @@ func labRun(ctx context.Context, out io.Writer, home, manifestPath string, asJSO
 	if os.Geteuid() == 0 {
 		caps = append(caps, "root")
 	}
-	return labScore(ctx, out, a.St, m, id, caps, asJSON)
+	for p := range labDownTCP(m) { // a container that died during the scan is as unmeasured as one never up
+		down[p] = true
+	}
+	if len(down) > 0 {
+		fmt.Fprintf(out, "Note: %d lab TCP port(s) did not accept connections before or after the scan.\n", len(down))
+	}
+	return labScore(ctx, out, a.St, m, id, caps, asJSON, down)
+}
+
+// labDownTCP dials every TCP port an expectation names on the manifest's first target and returns those that refuse.
+func labDownTCP(m *lab.Manifest) map[int]bool {
+	down := map[int]bool{}
+	host := m.Scan.Targets[0]
+	if strings.Contains(host, "/") { // a range: no single host to dial
+		return down
+	}
+	seen := map[int]bool{}
+	for _, e := range m.Expected {
+		p := e.Match.Port
+		if p == 0 || seen[p] || strings.EqualFold(e.Match.Proto, "udp") {
+			continue
+		}
+		seen[p] = true
+		c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(p)), 3*time.Second)
+		if err != nil {
+			down[p] = true
+			continue
+		}
+		c.Close()
+	}
+	return down
 }

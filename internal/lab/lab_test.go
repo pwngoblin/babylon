@@ -131,3 +131,24 @@ func TestBaselineManifestLoads(t *testing.T) {
 		t.Fatalf("baseline manifest: %d expected, min_recall %v", len(m.Expected), m.Thresholds.MinRecall)
 	}
 }
+
+func TestDownServiceIsNotAMiss(t *testing.T) {
+	m, err := Parse([]byte(`version: 2
+scan: {targets: [127.0.0.1]}
+thresholds: {min_recall: 0.5}
+expected:
+  - {id: es, port: 9200, title: "Elasticsearch"}
+  - {id: x, port: 80, title: "X"}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []store.FindingRow{{ID: 1, Port: 80, Title: "X", Confidence: "firm", Severity: "low"}}
+	r := Evaluate(m, rows, Options{DownTCP: map[int]bool{9200: true}})
+	if r.Expected != 1 || r.Hits != 1 || r.Down != 1 || r.Outcomes[0].Status != "down" {
+		t.Fatalf("%+v", r)
+	}
+	if r.Pass {
+		t.Fatal("a run with a dead lab service must not pass")
+	}
+}

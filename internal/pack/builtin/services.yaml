@@ -136,6 +136,25 @@ checks:
       - { name: rsh, want: finding, service: { name: shell, port: 514 } }
       - { name: other, want: none, service: { name: ssh, port: 514 } }
 
+  - id: BBL-RSVC-0002
+    name: TCP 514 closes unprivileged connections (likely rsh)
+    family: Service detection
+    severity: high
+    kind: passive
+    confidence: tentative
+    when: { ports: [514], proto: tcp }
+    match:
+      - { field: name, regex: '^tcpwrapped$' }
+    finding:
+      title: Legacy r-service (rsh) is likely listening on port 514
+      synopsis: TCP 514 accepts connections and closes them at once, which is how rshd treats clients without a privileged source port.
+      description: rshd refuses connections from source ports above 1023 before saying anything, so a scanner without root privileges sees only an accepted and closed connection (Nmap calls it tcpwrapped). TCP 514 has no other common use (syslog is UDP 514). rsh sends commands in cleartext and trusts hosts by .rhosts files. A scan from a privileged source port, or a look at the host, settles it.
+      remediation: Disable rshd (inetd/xinetd "shell" service) and use SSH.
+    controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-8", "NIST-800-53:IA-2"]
+    tests:
+      - { name: wrapped, want: finding, service: { name: tcpwrapped, port: 514 } }
+      - { name: named, want: none, service: { name: shell, port: 514 } }
+
   - id: BBL-EOL-0006
     name: MongoDB 5.0 or earlier is end of life
     family: Unsupported software

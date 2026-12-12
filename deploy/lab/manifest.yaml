@@ -104,7 +104,7 @@ expected:
   - {id: postgres-13-eol, port: 15432, title: "Unsupported PostgreSQL 13", min_confidence: firm}
   - {id: rexec-open, port: 512, title: "Legacy r-service is listening on port 512", min_confidence: firm}
   - {id: rlogin-open, port: 513, title: "Legacy r-service is listening on port 513", min_confidence: firm}
-  - {id: rsh-open, port: 514, title: "Legacy r-service is listening on port 514", min_confidence: firm}
+  - {id: rsh-open, port: 514, title: "r-service \\(rsh\\) is likely listening on port 514", min_confidence: tentative, note: "rshd drops connections from unprivileged source ports, so Nmap without root sees tcpwrapped; root would see 'shell'"}
   - {id: finger-open, port: 79, title: "Finger service discloses user information", min_confidence: confirmed, needs: allow-active}
   - {id: chargen-udp, port: 19, proto: udp, title: "chargen\\) answers on UDP", min_confidence: confirmed, needs: allow-active}
   - {id: memcached-udp, port: 11211, proto: udp, title: "Memcached accepts UDP requests", min_confidence: confirmed, needs: allow-active}

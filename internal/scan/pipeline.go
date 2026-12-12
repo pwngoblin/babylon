@@ -307,6 +307,7 @@ func handleNmap(st *store.Store, timeout time.Duration, xmlName string, build fu
 		}
 		if rescue && ingestErr == nil {
 			rescueScripts(ctx, st, job, xmlPath, nopt, timeout)
+			identifyUnnamed(ctx, st, job, xmlPath, nopt, timeout)
 		}
 		return ingestErr
 	}
@@ -417,6 +418,74 @@ func rescueScripts(ctx context.Context, st *store.Store, job store.Job, xmlPath 
 				reason += "; the retry returned nothing either"
 			}
 			_ = st.RecordCheckRun(ctx, job.ScanID, assetID, "nse-rescue", "ran", reason)
+		}
+	}
+}
+
+// identifyUnnamed runs Nmap's default version detection, once per host, on the open ports the port scan could not name (see
+// nmap.PlanIdentify), and stores the names it learns. Like the rescue pass it never fails the job.
+func identifyUnnamed(ctx context.Context, st *store.Store, job store.Job, xmlPath string, nopt nmap.Opts, timeout time.Duration) {
+	f, err := os.Open(xmlPath)
+	if err != nil {
+		return
+	}
+	plans := map[string][]int{}
+	var order []string
+	_, err = nmap.Parse(f, func(h model.Host) error {
+		if p := nmap.PlanIdentify(h); len(p) > 0 {
+			plans[h.Address] = p
+			order = append(order, h.Address)
+		}
+		return nil
+	})
+	f.Close()
+	if err != nil || len(plans) == 0 {
+		return
+	}
+	limit := min(timeout, 5*time.Minute)
+	for _, addr := range order {
+		out := filepath.Join(job.RawDir, "identify-"+strings.NewReplacer(":", "_", "/", "_").Replace(addr)+".xml")
+		_ = os.Remove(out)
+		args, err := nmap.IdentifyArgs(addr, plans[addr], out, nopt)
+		if err != nil {
+			continue
+		}
+		tool, argv := nmap.Command(nopt, args)
+		_, runErr := runner.Run(ctx, runner.Spec{Tool: tool, Args: argv, Timeout: limit, StdoutFile: out + ".stdout", MaxStdout: 16 << 20})
+		rf, err := os.Open(out)
+		if err != nil {
+			continue
+		}
+		assetID, aerr := st.AssetID(ctx, addr)
+		var named []string
+		_, _ = nmap.Parse(rf, func(h model.Host) error {
+			if aerr != nil {
+				return nil
+			}
+			for _, p := range h.Ports {
+				if p.Proto != "tcp" || p.Service.Name == "" || p.Service.Name == "unknown" {
+					continue
+				}
+				if ok, err := st.SetServiceIdentity(ctx, job.ScanID, assetID, p.Number, p.Proto, p.Service); err == nil && ok {
+					named = append(named, fmt.Sprintf("%d %s", p.Number, p.Service.Name))
+				}
+			}
+			return nil
+		})
+		rf.Close()
+		if aerr == nil {
+			reason := fmt.Sprintf("full version detection on %d unnamed port(s)", len(plans[addr]))
+			if len(named) > 0 {
+				reason += "; named " + strings.Join(named, ", ")
+			}
+			state := "ran"
+			if runErr != nil { // killed at the limit: the XML has no host, so "none could be named" would be a guess
+				state = "error"
+				reason += fmt.Sprintf("; Nmap did not finish within %s (%v)", limit, runErr)
+			} else if len(named) == 0 {
+				reason += "; none could be named"
+			}
+			_ = st.RecordCheckRun(ctx, job.ScanID, assetID, "service-identify", state, reason)
 		}
 	}
 }

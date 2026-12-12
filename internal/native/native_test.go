@@ -390,3 +390,20 @@ func TestFragileHostsSkipProbeLevelChecks(t *testing.T) {
 		t.Fatalf("read-only checks must still run: %+v", rows)
 	}
 }
+
+// Nmap's X11 probe reports "(open)" when the server accepts a connection setup without credentials; x11-access can be
+// silent against such a server (Xvfb -ac in the lab).
+func TestX11OpenFromNmapProbe(t *testing.T) {
+	e := &Env{Address: "10.0.0.5", Services: []store.ServiceInfo{{Port: 6000, Proto: "tcp", Name: "X11", Product: "X.Org", Extra: "open"},
+		{Port: 6001, Proto: "tcp", Name: "X11", Product: "X.Org", Extra: "access denied"}}}
+	if why := x11Open.Needs(e); why != "" {
+		t.Fatalf("needs: %s", why)
+	}
+	got := x11Open.Run(e)
+	if len(got) != 1 || got[0].Port != 6000 {
+		t.Fatalf("got %+v", got)
+	}
+	if why := x11Open.Needs(&Env{Services: []store.ServiceInfo{{Port: 6001, Proto: "tcp", Name: "X11", Extra: "access denied"}}}); why == "" {
+		t.Error("a server that denies access must not be reported")
+	}
+}

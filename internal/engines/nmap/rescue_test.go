@@ -67,3 +67,28 @@ func TestRescueArgsAreBoundedAndRefuseUnknownThings(t *testing.T) {
 		t.Error("an out-of-range port was accepted")
 	}
 }
+
+func TestPlanIdentifyAndArgs(t *testing.T) {
+	h := model.Host{Address: "10.0.0.5", Ports: []model.Port{
+		{Number: 15432, Proto: "tcp", State: "open"},
+		{Number: 9999, Proto: "tcp", State: "open", Service: model.Service{Name: "unknown"}},
+		{Number: 514, Proto: "tcp", State: "open", Service: model.Service{Name: "tcpwrapped"}},
+		{Number: 22, Proto: "tcp", State: "open", Service: model.Service{Name: "ssh"}},
+		{Number: 161, Proto: "udp", State: "open"},
+	}}
+	got := PlanIdentify(h)
+	if len(got) != 2 || got[0] != 9999 || got[1] != 15432 {
+		t.Fatalf("plan=%v", got)
+	}
+	args, err := IdentifyArgs("10.0.0.5", got, "/tmp/x.xml", Opts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(args, " ")
+	if !strings.Contains(j, "-p 9999,15432 -sV -n") || strings.Contains(j, "--script") {
+		t.Errorf("args=%s", j)
+	}
+	if _, err := IdentifyArgs("10.0.0.5;id", got, "/tmp/x.xml", Opts{}); err == nil {
+		t.Error("a bad target must be refused")
+	}
+}

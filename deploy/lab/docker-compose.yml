@@ -24,6 +24,7 @@ services:
   juice-shop:            # [VERIFY] modern vulnerable web app
     image: bkimminich/juice-shop
     ports: ["127.0.0.1:13000:3000"]
+    restart: unless-stopped # OOM-killed mid-scan in lab run 5 (Docker VM memory)
 
   openssh-old:           # outdated OpenSSH for weak-algorithm + CPE tests [VERIFY tag]
     image: linuxserver/openssh-server:version-8.4_p1-r3
@@ -275,12 +276,14 @@ services:
     platform: linux/amd64   # 6.x has no arm64 build; Docker runs it emulated
     environment: {discovery.type: single-node, ES_JAVA_OPTS: "-Xms256m -Xmx256m"}
     ports: ["127.0.0.1:9200:9200"]
+    restart: unless-stopped # emulated JVM; the Docker VM's OOM killer took it mid-scan once (lab run 4)
 
   kibana-6:              # Kibana 6.8 in front of it, no login: kibana-open
     image: kibana:6.8.23
     platform: linux/amd64
     environment: {ELASTICSEARCH_HOSTS: "http://elasticsearch-6:9200"}
     ports: ["127.0.0.1:5601:5601"]
+    restart: unless-stopped
 
   solr-open:             # Solr 8 with no authentication plugin: solr-admin-open
     image: solr:8.11
