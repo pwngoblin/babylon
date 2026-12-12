@@ -82,3 +82,4 @@ pre.log { max-height: 320px; overflow: auto; background: #000; color: var(--text
 @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
 @media (prefers-reduced-motion: reduce) { .progress.indeterminate > span { animation: none; width: 100%; opacity: .5; } }
 .table-wrap + .card, .card + .card, .alert + .table-wrap { margin-top: 12px; }
+.grid > .card + .card { margin-top: 0; } /* grid gap spaces cards; the stacking margin pushed all but the first down */

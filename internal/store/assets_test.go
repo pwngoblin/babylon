@@ -67,3 +67,25 @@ func TestAssetsCriticalityFragileTagsAndRanking(t *testing.T) {
 		t.Fatal("unknown criticality accepted")
 	}
 }
+
+func TestAssetsAreHostsNotHostPorts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	if err := s.UpdateAsset(ctx, "10.0.0.5:8080", AssetUpdate{}); err == nil {
+		t.Fatal("host:port accepted as an asset")
+	}
+	for _, a := range []string{"10.0.0.5", "web.lab", "::1", "fe80::1"} {
+		if hostOnly(a) != a {
+			t.Errorf("hostOnly(%q) = %q", a, hostOnly(a))
+		}
+	}
+	if hostOnly("10.0.0.5:8080") != "10.0.0.5" || hostOnly("[::1]:443") != "::1" {
+		t.Error("port not stripped")
+	}
+	// Nuclei's stalled-template note passes its target as given.
+	a, _ := s.AssetID(ctx, "10.0.0.5:8080")
+	b, _ := s.AssetID(ctx, "10.0.0.5")
+	if a == 0 || a != b {
+		t.Fatalf("host:port made its own asset: %d vs %d", a, b)
+	}
+}

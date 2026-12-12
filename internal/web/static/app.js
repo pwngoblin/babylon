@@ -57,7 +57,14 @@ const SORTERS = {
 };
 const sevChip = s => el('span', { class: 'sev sev-' + s }, s);
 const badge = s => el('span', { class: 'badge s-' + s }, s);
-const fmtTime = t => t ? t.replace('T', ' ').slice(0, 19) : '';
+// Times are stored in UTC; show them in the browser's time zone, as scan names already are.
+const fmtTime = t => {
+  if (!t) return '';
+  const d = new Date(t);
+  if (isNaN(d)) return t.replace('T', ' ').slice(0, 19);
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+};
 function pct(done, total) { return total ? Math.round(100 * done / total) : 0; }
 function bar(done, total) { return el('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct(done, total), 'aria-valuemin': 0, 'aria-valuemax': 100 }, el('span', { style: 'width:' + pct(done, total) + '%' })); }
 function cveLink(c) { return /^CVE-\d{4}-\d{4,}$/.test(c) ? el('a', { href: 'https://nvd.nist.gov/vuln/detail/' + c, target: '_blank', rel: 'noopener noreferrer' }, c) : c; }
@@ -311,7 +318,7 @@ async function newScanView() {
 // Relative duration of each stage in a typical scan. Only used to turn per-stage job
 // counts into one overall percentage and a rough time estimate.
 const STAGE_WEIGHT = { sweep: 4, portscan: 35, udpscan: 15, 'nuclei-detect': 6, 'nuclei-scan': 30, cpematch: 3, 'cpematch-web': 1, native: 8, audit: 20, winaudit: 20, dbaudit: 10 };
-const STAGE_LABEL = { sweep: 'Finding live hosts', portscan: 'Scanning ports and identifying services', udpscan: 'Scanning UDP ports', 'nuclei-detect': 'Detecting web technologies', 'nuclei-scan': 'Running vulnerability templates', cpematch: 'Matching versions to CVEs', 'cpematch-web': 'Matching web versions to CVEs', native: 'Running built-in checks', audit: 'Auditing over SSH', winaudit: 'Auditing over WinRM', dbaudit: 'Auditing databases' };
+const STAGE_LABEL = { sweep: 'Finding live hosts', portscan: 'Scanning ports and identifying services', udpscan: 'Scanning UDP ports', 'service-identify': 'Identifying unnamed services', 'nuclei-detect': 'Detecting web technologies', 'nuclei-scan': 'Running vulnerability templates', cpematch: 'Matching versions to CVEs', 'cpematch-web': 'Matching web versions to CVEs', native: 'Running built-in checks', audit: 'Auditing over SSH', winaudit: 'Auditing over WinRM', dbaudit: 'Auditing databases' };
 
 // Overall progress: weighted share of finished work across the stages this scan runs.
 function progressInfo(s, jobs) {
@@ -416,7 +423,7 @@ async function scanView(id, tab) {
       s.accuracy === 'avoid-false-alarms' && rep.summary.possible_findings ? el('div', { class: 'alert warn' }, rep.summary.possible_findings + ' unverified findings are hidden by the “avoid false alarms” setting. They are stored; nothing is deleted.') : null,
       el('h2', {}, 'Progress'),
       el('div', { class: 'card' }, Object.keys(stages).length ? el('table', {}, el('thead', {}, el('tr', {}, ...['Stage', 'Progress', 'Jobs'].map(h => el('th', {}, h)))),
-        el('tbody', {}, Object.entries(stages).map(([name, k]) => el('tr', {}, el('td', {}, name), el('td', {}, bar(k.done, k.total)), el('td', {}, k.done + '/' + k.total + (k.failed ? ' (' + k.failed + ' failed)' : ''))))))
+        el('tbody', {}, Object.entries(stages).map(([name, k]) => el('tr', {}, el('td', { title: name }, STAGE_LABEL[name] || name), el('td', {}, bar(k.done, k.total)), el('td', {}, k.done + '/' + k.total + (k.failed ? ' (' + k.failed + ' failed)' : ''))))))
         : el('span', { class: 'muted' }, 'Waiting to start…')),
       el('h2', {}, 'Details'),
       el('div', { class: 'card' }, el('table', {}, el('tbody', {},
@@ -483,7 +490,7 @@ async function scanView(id, tab) {
     const groups = rep.root_causes || [];
     if (!groups.length) return null;
     return el('div', { style: 'margin-bottom:20px' },
-      el('h2', {}, 'Priority action plan (' + groups.length + ' root causes)'),
+      el('h2', {}, 'Priority action plan (' + groups.length + (groups.length === 1 ? ' root cause)' : ' root causes)')),
       el('div', { class: 'card' }, groups.map(g => {
         const detail = el('div', { hidden: true, style: 'margin-top:8px' },
           el('p', {}, g.remediation),

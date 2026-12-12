@@ -9,9 +9,11 @@
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
 
 ### Added
+- TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
 ### Fixed
+- Assets named "address:port" (from Nuclei targets without a scheme) no longer appear; existing ones are merged into their host by a database migration. Web UI: offset severity cards, "1 root causes", raw stage names.
 - Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
 
 ## 0.1.2 (2026-12-11)

@@ -78,7 +78,7 @@ var builtin = map[string][]string{
 	"redis-unauth": {"AC-3"}, "rsync-modules-open": {"AC-3"}, "smb-ms17-010": {"SI-2"}, "smb-signing": {"SC-8"},
 	"smbv1": {"CM-7", "SC-8"}, "smb-guest-access": {"AC-3", "AC-14"}, "snmp-public": {"AC-3", "PCI-DSS-4:2.2.2"}, "snmp-public-probe": {"AC-3", "PCI-DSS-4:2.2.2"},
 	"solr-admin-open": {"AC-3"}, "ssh-weak-algorithms": {"SC-13", "SC-8"}, "telnet-service": {"CM-7", "SC-8"},
-	"tftp-open": {"AC-3", "CM-7"}, "tls-probe": {"SC-8", "SC-13"}, "tls-weakness": {"SC-8", "SC-13"},
+	"tftp-open": {"AC-3", "CM-7"}, "tls-probe": {"SC-8", "SC-13"}, "tls-trust": {"SC-8", "SC-17"}, "tls-weakness": {"SC-8", "SC-13"},
 	"vnc-no-auth": {"IA-2", "AC-3"}, "windows-eol": {"SA-22", "SI-2"}, "winrm-http": {"SC-8"},
 	"x11-open": {"AC-3"}, "yarn-rm-open": {"AC-3"}, "zookeeper-open": {"AC-3"},
 	// patch and version audits
@@ -196,7 +196,7 @@ var titles = map[string]string{
 	"NIST-800-53:IA-3": "Device Identification and Authentication", "NIST-800-53:AU-3": "Content of Audit Records", "NIST-800-53:AC-10": "Concurrent Session Control",
 	"NIST-800-53:AU-4": "Audit Log Storage Capacity", "NIST-800-53:SC-10": "Network Disconnect", "NIST-800-53:SC-4": "Information in Shared System Resources",
 	"NIST-800-53:AC-9": "Previous Logon Notification", "NIST-800-53:SI-4": "System Monitoring",
-	"NIST-800-53:MP-7": "Media Use", "NIST-800-53:AC-18": "Wireless Access",
+	"NIST-800-53:MP-7": "Media Use", "NIST-800-53:AC-18": "Wireless Access", "NIST-800-53:SC-17": "Public Key Infrastructure Certificates",
 	"NIST-800-53:SI-2": "Flaw Remediation", "NIST-800-53:SI-3": "Malicious Code Protection", "NIST-800-53:SI-7": "Software, Firmware, and Information Integrity",
 	"NIST-800-53:SI-16": "Memory Protection",
 	"PCI-DSS-4:1.4.1":   "Network controls between trusted and untrusted networks", "PCI-DSS-4:2.2.1": "Configuration standards are developed and applied",
