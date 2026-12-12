@@ -192,9 +192,10 @@ func ScanArgs(res *policy.Resolved, targets []string, xmlPath string, o Opts) ([
 }
 
 // UDPPorts are the high-value UDP services worth probing (DNS, DHCP, TFTP,
-// RPC, NTP, NetBIOS, SNMP, CLDAP, IKE, syslog, IPMI, OpenVPN, SSDP, SIP, mDNS).
+// RPC, NTP, NetBIOS, SNMP, CLDAP, IKE, syslog, IPMI, OpenVPN, SSDP, SIP, mDNS, and the amplification and
+// discovery responders the UDP pack checks look for: chargen, WS-Discovery, Ubiquiti discovery, Memcached).
 // A full UDP sweep is far too slow; this list keeps it to seconds per host.
-const UDPPorts = "53,67,68,69,111,123,137,138,161,389,500,514,623,1194,1900,5060,5353"
+const UDPPorts = "19,53,67,68,69,111,123,137,138,161,389,500,514,623,1194,1900,3702,5060,5353,10001,11211"
 
 // UDPArgs builds the targeted UDP scan. UDP scanning needs raw sockets, so it
 // is refused without privilege rather than silently degrading.

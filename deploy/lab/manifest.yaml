@@ -15,9 +15,9 @@ version: 2
 scan:
   template: full_unauth
   targets: [127.0.0.1]
-  timing: fast-lan
+  timing: standard   # one address with 60+ services outgrew fast-lan's 8-minute host budget (2026-12-12)
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005,9200,5601,8983,8888,2375,6000,5900,15432,512,513,514,79"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -92,6 +92,22 @@ expected:
   - {id: telnet-service, port: 23, title: "Cleartext Telnet Service", min_confidence: confirmed}
   - {id: java-rmi-registry, port: 1099, title: "Java RMI registry accepts connections", min_confidence: confirmed, needs: allow-active}
   - {id: jdwp-open, port: 5005, title: "Java Debug Wire Protocol is reachable", min_confidence: confirmed, needs: allow-active}
+  # ---- checks that had never run on real software (2026-12-12; each misconfiguration checked by hand first) ----
+  - {id: elasticsearch-open, port: 9200, title: "Unauthenticated Elasticsearch exposed", min_confidence: confirmed, needs: allow-active}
+  - {id: elasticsearch-6-eol, port: 9200, title: "Unsupported Elasticsearch 6", min_confidence: firm}
+  - {id: kibana-open, port: 5601, title: "Kibana exposed without authentication", min_confidence: confirmed, needs: allow-active}
+  - {id: solr-admin-open, port: 8983, title: "Unauthenticated Apache Solr admin API exposed", min_confidence: confirmed, needs: allow-active}
+  - {id: jupyter-open, port: 8888, title: "Unauthenticated Jupyter server exposed", min_confidence: confirmed, needs: allow-active}
+  - {id: docker-api-open, port: 2375, title: "Unauthenticated Docker Engine API exposed", min_confidence: confirmed, needs: allow-active}
+  - {id: x11-open, port: 6000, title: "X11 Server Accepts Unauthenticated Connections", min_confidence: confirmed}
+  - {id: vnc-no-auth, port: 5900, title: "VNC Server Allows Connections Without Authentication", min_confidence: confirmed}
+  - {id: postgres-13-eol, port: 15432, title: "Unsupported PostgreSQL 13", min_confidence: firm}
+  - {id: rexec-open, port: 512, title: "Legacy r-service is listening on port 512", min_confidence: firm}
+  - {id: rlogin-open, port: 513, title: "Legacy r-service is listening on port 513", min_confidence: firm}
+  - {id: rsh-open, port: 514, title: "Legacy r-service is listening on port 514", min_confidence: firm}
+  - {id: finger-open, port: 79, title: "Finger service discloses user information", min_confidence: confirmed, needs: allow-active}
+  - {id: chargen-udp, port: 19, proto: udp, title: "chargen\\) answers on UDP", min_confidence: confirmed, needs: allow-active}
+  - {id: memcached-udp, port: 11211, proto: udp, title: "Memcached accepts UDP requests", min_confidence: confirmed, needs: allow-active}
 
 forbidden:
   - {id: nse-cve2011-3192-on-nginx, port: 18082, title: "cve2011-3192", reason: "Apache-only CVE reported on nginx (known NSE false positive)"}

@@ -65,9 +65,10 @@ services:
     build: {context: mongo}
     ports: ["127.0.0.1:27018:27017"]
 
-  memcached-open:        # unauthenticated Memcached
+  memcached-open:        # unauthenticated Memcached, with its UDP listener on (off by default since 1.5.6): BBL-UDP-0004
     image: memcached:1.6
-    ports: ["127.0.0.1:11211:11211"]
+    command: ["memcached", "-U", "11211"]
+    ports: ["127.0.0.1:11211:11211", "127.0.0.1:11211:11211/udp"]
 
   mqtt-anon:             # Mosquitto 1.x allows anonymous clients by default
     image: eclipse-mosquitto:1.6
@@ -247,10 +248,49 @@ services:
     command: ["agent", "-server", "-bootstrap-expect=1", "-data-dir=/tmp/nomad", "-bind=0.0.0.0"]
     ports: ["127.0.0.1:14646:4646"]
 
-  inetd-legacy:          # xinetd with echo, daytime, chargen and telnet: BBL-TCP-0003/0004/0005, telnet-service
+  inetd-legacy:          # xinetd with echo, daytime, chargen, telnet, rexec/rlogin/rsh, finger and UDP chargen:
+                         # BBL-TCP-0003/0004/0005/0006, BBL-RSVC-0001, BBL-UDP-0003, telnet-service
     build: {context: inetd}
-    ports: ["127.0.0.1:7:7", "127.0.0.1:13:13", "127.0.0.1:19:19", "127.0.0.1:23:23"]
+    ports: ["127.0.0.1:7:7", "127.0.0.1:13:13", "127.0.0.1:19:19", "127.0.0.1:23:23", "127.0.0.1:79:79",
+            "127.0.0.1:512:512", "127.0.0.1:513:513", "127.0.0.1:514:514", "127.0.0.1:19:19/udp"]
 
   java-debug:            # JDK RMI registry and a JVM with JDWP listening: BBL-TCP-0011/0012
     build: {context: java}
     ports: ["127.0.0.1:1099:1099", "127.0.0.1:5005:5005"]
+
+  # ---- services for checks that had never run on real software (2026-12-11) ----
+  elasticsearch-6:       # Elasticsearch 6.8 without security: elasticsearch-open, BBL-EOL-0007 (6.x is end of life)
+    image: elasticsearch:6.8.23
+    platform: linux/amd64   # 6.x has no arm64 build; Docker runs it emulated
+    environment: {discovery.type: single-node, ES_JAVA_OPTS: "-Xms256m -Xmx256m"}
+    ports: ["127.0.0.1:9200:9200"]
+
+  kibana-6:              # Kibana 6.8 in front of it, no login: kibana-open
+    image: kibana:6.8.23
+    platform: linux/amd64
+    environment: {ELASTICSEARCH_HOSTS: "http://elasticsearch-6:9200"}
+    ports: ["127.0.0.1:5601:5601"]
+
+  solr-open:             # Solr 8 with no authentication plugin: solr-admin-open
+    image: solr:8.11
+    ports: ["127.0.0.1:8983:8983"]
+
+  jupyter-open:          # Jupyter Notebook with an empty token and password: jupyter-open
+    build: {context: jupyter}
+    ports: ["127.0.0.1:8888:8888"]
+
+  docker-api:            # dockerd listening on TCP 2375 without TLS: docker-api-open. Privileged (dockerd needs it); local lab only
+    image: docker:27-dind
+    privileged: true
+    environment: {DOCKER_TLS_CERTDIR: ""}
+    command: ["dockerd", "--host=tcp://0.0.0.0:2375"]
+    ports: ["127.0.0.1:2375:2375"]
+
+  x11vnc-open:           # Xvfb accepting any X client and x11vnc without a password: x11-open, vnc-no-auth
+    build: {context: x11vnc}
+    ports: ["127.0.0.1:6000:6000", "127.0.0.1:5900:5900"]
+
+  postgres-13:           # PostgreSQL 13 (end of life since 2025-11): BBL-EOL-0004
+    image: postgres:13
+    environment: {POSTGRES_PASSWORD: labpass123}
+    ports: ["127.0.0.1:15432:5432"]

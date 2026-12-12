@@ -239,3 +239,37 @@ func TestConfidenceFollowsTheLatestScan(t *testing.T) {
 		t.Fatalf("version and behaviour in one scan confirm: %+v", r)
 	}
 }
+
+// A version-based pack finding names the version only in its title (no Version field): a later scan that sees another
+// version must show its own title, not the first scan's.
+func TestVersionTitleWithoutVersionFieldFollowsTheScan(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "basic", []string{"x"}, map[string]any{})
+	b, _ := s.CreateScan(ctx, "b", "basic", []string{"x"}, map[string]any{})
+	fp := correlate.Fingerprint("10.0.0.5", 9200, "tcp", nil, "pack:BBL-EOL-0007")
+	rec := func(scan int64, title string) {
+		t.Helper()
+		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Port: 9200, Proto: "tcp",
+			Title: title, Severity: "high", Confidence: model.ConfFirm, Detection: "version", Engine: "pack",
+			EngineRef: "BBL-EOL-0007"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	title := func(scan int64) string {
+		t.Helper()
+		rows, _ := s.ListFindings(ctx, scan, "")
+		if len(rows) != 1 {
+			t.Fatalf("rows=%+v", rows)
+		}
+		return rows[0].Title
+	}
+	rec(a, "Unsupported Elasticsearch 1.4.2")
+	rec(b, "Unsupported Elasticsearch 6.8.23")
+	if got := title(b); got != "Unsupported Elasticsearch 6.8.23" {
+		t.Fatalf("scan b shows %q", got)
+	}
+	if got := title(a); got != "Unsupported Elasticsearch 1.4.2" {
+		t.Fatalf("scan a shows %q", got)
+	}
+}

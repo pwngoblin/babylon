@@ -12,8 +12,10 @@ import (
 
 // Nmap NSE categories.
 var (
-	// DeniedNSECategories can never appear in a script expression.
-	DeniedNSECategories = []string{"intrusive", "dos", "exploit", "brute", "fuzzer", "malware", "external"}
+	// DeniedNSECategories can never appear in a script expression. "broadcast" scripts send to the local network
+	// segment whatever the targets are (Nmap tags many of them "safe" too): a scan of 127.0.0.1 reached every
+	// WS-Discovery device on the LAN through broadcast-wsdd-discover. They are out of scope by definition.
+	DeniedNSECategories = []string{"intrusive", "dos", "exploit", "brute", "fuzzer", "malware", "external", "broadcast"}
 
 	// baseNSECategories are always allowed (read-only discovery).
 	baseNSECategories = []string{"default", "safe"}

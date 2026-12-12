@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Fixed
+- **Scope:** the full unauthenticated template's Nmap script selection `(default or safe)` included broadcast scripts, which send to the local network segment whatever the targets are: a lab scan of 127.0.0.1 reached WS-Discovery devices on the LAN. `broadcast` is now a denied category, subtracted from every category expression.
+- A host Nmap abandons at its host timeout comes back with no ports. It was stored as a host with every service closed and the scan reported "completed" (the lab scored 0%, and a diff would have shown every earlier finding as resolved). It is no longer stored, and the port scan job fails with a message, so the scan is "partial".
+- End-of-life pack findings kept the title of the first scan that saw them ("Unsupported Elasticsearch 1.4.2" on a 6.8.23 server): a changed title of a version-based finding is now kept per scan.
+- The targeted UDP scan now covers chargen (19), WS-Discovery (3702), Ubiquiti discovery (10001) and Memcached (11211): four UDP pack checks could never run.
 - Safety: Nuclei templates that write to a shared cache never run: the tags `poisoning` and `cache-poisoning` are denied, and six templates tagged only `cache` (generic and Next.js cache poisoning, the Varnish PURGE) are denied by id, in the index and again with `-exclude-id` (#150).
 - Nuclei: one template that never finishes against one server no longer ends the job. Isolating it in a full batch takes about eight halvings, and the 5-minute stall budget ran out one halving early, dropping every later template; the budget now fits a full bisection and resets once the culprit is found.
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).

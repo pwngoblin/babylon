@@ -204,6 +204,9 @@ func TestNamedScriptAllowlistAndExpr(t *testing.T) {
 	if !strings.HasPrefix(fexpr, "(default or safe) and not (") {
 		t.Fatalf("full keeps broad categories with subtraction: %q", fexpr)
 	}
+	if !strings.Contains(fexpr, " or broadcast)") {
+		t.Fatalf("broadcast scripts reach beyond the targets and must be subtracted: %q", fexpr)
+	}
 	if err := (NSEConfig{Named: []string{"http-slowloris"}}).Validate(); err == nil {
 		t.Error("arbitrary named script must be rejected")
 	}

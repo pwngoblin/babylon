@@ -328,7 +328,11 @@ func ingestXML(ctx context.Context, st *store.Store, scanID int64, path string) 
 		return false, 0, err
 	}
 	defer f.Close()
-	_, err = nmap.Parse(f, func(h model.Host) error { hosts++; return st.IngestHost(ctx, scanID, h) })
+	stats, err := nmap.Parse(f, func(h model.Host) error { hosts++; return st.IngestHost(ctx, scanID, h) })
+	if err == nil && len(stats.TimedOut) > 0 {
+		err = fmt.Errorf("nmap gave up on %s at its host timeout and kept none of its results: scan fewer ports per run, "+
+			"use a slower timing profile, or raise the host timeout", strings.Join(stats.TimedOut, ", "))
+	}
 	return true, hosts, err
 }
 

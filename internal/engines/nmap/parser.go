@@ -22,6 +22,9 @@ var ErrTruncated = errors.New("nmap xml truncated (scan did not finish)")
 type Stats struct {
 	Hosts    int
 	Finished bool
+	// TimedOut lists hosts Nmap gave up on (--host-timeout): it drops everything it found on them, so they are not
+	// passed to fn. An empty port list would read as "every service closed" and resolve all earlier findings.
+	TimedOut []string
 }
 
 // maxElem guards against pathological nesting/size in a single <host>.
@@ -127,6 +130,10 @@ func Parse(r io.Reader, fn func(model.Host) error) (Stats, error) {
 			if err != nil {
 				return st, err
 			}
+			if timedOut(se) {
+				st.TimedOut = append(st.TimedOut, h.Address)
+				continue
+			}
 			st.Hosts++
 			if err := fn(h); err != nil {
 				return st, err
@@ -135,6 +142,15 @@ func Parse(r io.Reader, fn func(model.Host) error) (Stats, error) {
 			st.Finished = true
 		}
 	}
+}
+
+func timedOut(se xml.StartElement) bool {
+	for _, a := range se.Attr {
+		if a.Name.Local == "timedout" && a.Value == "true" {
+			return true
+		}
+	}
+	return false
 }
 
 func convertHost(x xHost) (model.Host, error) {

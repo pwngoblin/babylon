@@ -164,3 +164,17 @@ func TestSweepAssumeUpSkipsProbes(t *testing.T) {
 		t.Fatalf("default sweep must still probe: %v", normal)
 	}
 }
+
+// Every UDP pack check needs its port in the targeted UDP scan, or it can never run (2026-12-12: chargen, Memcached,
+// WS-Discovery and Ubiquiti discovery were missing).
+func TestUDPPortsCoverUDPPackChecks(t *testing.T) {
+	have := map[string]bool{}
+	for _, p := range strings.Split(UDPPorts, ",") {
+		have[p] = true
+	}
+	for _, p := range []string{"19", "111", "161", "500", "1900", "3702", "5353", "10001", "11211"} {
+		if !have[p] {
+			t.Errorf("UDP port %s missing from UDPPorts", p)
+		}
+	}
+}
