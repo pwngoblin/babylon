@@ -30,7 +30,7 @@ def swap(src, start, end, body):
 
 new_prog = swap(text, "<!-- progress:total -->", "<!-- progress:total-end -->", f"**Total: {pct}%**")
 block = (f"**Progress toward a Nessus-class scanner: {pct}%**  \n`{bar}` {pct}%  \n"
-         f"Our own weighted estimate, capped by what is measured; see [how it is scored](docs/roadmap/PROGRESS.md).")
+         f"How much of Nessus Babylon could replace today: our own strict estimate, capped by what is measured and by breadth against Nessus; see [how it is scored](docs/roadmap/PROGRESS.md).")
 old_readme = readme.read_text()
 new_readme = swap(old_readme, "<!-- progress:start -->", "<!-- progress:end -->", block)
 
