@@ -34,6 +34,7 @@ expected:
   # are inside every range. MongoDB CVE-2026-9753 had an NVD range with no lower bound; the matcher now takes the CNA's lower bound (7.0.0), so it no longer matches 4.4.
   - {id: consul-cves, port: 8500, title: "consul", min_confidence: tentative, note: "consul 1.15.10 is inside the affected ranges of all four reported CVEs"}
   - {id: vsftpd-version-cves, port: 12121, title: "vsftpd 3\\.0\\.2", min_confidence: tentative, note: "vsftpd 3.0.2 is inside CVE-2021-3618 (<= 3.0.4) and CVE-2026-119568 (through 3.0.5)"}
+  - {id: ftp-anonymous, port: 12121, title: "Anonymous FTP Login Allowed", min_confidence: confirmed, note: "vsftpd answers 230 to USER anonymous (the service's old ANONYMOUS_ACCESS variable did nothing; fixed 2026-12-12)"}
   - {id: mongodb-44-cves, port: 27017, title: "mongodb 4\\.4", min_confidence: tentative, note: "4.4.30 is inside the ranges of CVE-2026-118383 and CVE-2026-11933; CVE-2026-9753 is correctly NOT reported: NVD gave it no lower bound, the CNA range is 7.0.0 to 7.0.35"}
   - {id: vsftpd-cve, port: 12121, cve: CVE-2021-30047, min_confidence: tentative, needs: nuclei, note: "the only source is a Nuclei template that reads the banner version (vsftpd < 3.0.3 - DoS), and NVD lists the CVE for 3.0.3 only, so version-based is the honest ceiling. Was firm before the first full Nuclei run measured it (2026-12-01); the finding itself was always present"}
   # ---- web applications (detection, not DAST) ----

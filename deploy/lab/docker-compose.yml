@@ -17,23 +17,22 @@ services:
     image: nginx:1.16.0
     ports: ["127.0.0.1:18082:80"]
 
-  dvwa:                  # [VERIFY] classic vulnerable web app
+  dvwa:                  # classic vulnerable web app (verified: lab run 6 dvwa-* expectations)
     image: vulnerables/web-dvwa
     ports: ["127.0.0.1:18083:80"]
 
-  juice-shop:            # [VERIFY] modern vulnerable web app
+  juice-shop:            # modern vulnerable web app (verified: lab run 6 juice-shop-detected)
     image: bkimminich/juice-shop
     ports: ["127.0.0.1:13000:3000"]
     restart: unless-stopped # OOM-killed mid-scan in lab run 5 (Docker VM memory)
 
-  openssh-old:           # outdated OpenSSH for weak-algorithm + CPE tests [VERIFY tag]
+  openssh-old:           # outdated OpenSSH 8.4 for weak-algorithm + CPE tests (verified: lab run 6 ssh-* expectations)
     image: linuxserver/openssh-server:version-8.4_p1-r3
     environment: [PASSWORD_ACCESS=true, USER_NAME=audit, USER_PASSWORD=audit]
     ports: ["127.0.0.1:12222:2222"]
 
-  ftp-anon:              # anonymous FTP misconfig [VERIFY]
-    image: fauria/vsftpd
-    environment: [ANONYMOUS_ACCESS=YES]
+  ftp-anon:              # vsftpd 3.0.2 with anonymous, read-only login (verified by hand 2026-12-12): ftp-anon
+    build: {context: ftpanon}
     ports: ["127.0.0.1:12121:21"]
 
   # ---- infrastructure services (standard ports, because Babylon's protocol probes use them) ----
