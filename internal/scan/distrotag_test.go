@@ -35,6 +35,9 @@ func TestClassifyRanges(t *testing.T) {
 		{"introduced after this upstream", []store.PkgAdvisory{adv("2.4.60-1", "2.4.62-1", "")}, tagNotAffected},
 		{"last affected below", []store.PkgAdvisory{adv("0", "", "2.4.50-1")}, tagNotAffected},
 		{"unfixed", []store.PkgAdvisory{adv("0", "", "")}, tagAffected},
+		{"fixed in a revision uploaded before the release", []store.PkgAdvisory{adv("0", "2.4.57-1", "")}, tagNotAffected},
+		{"fixed in an Ubuntu revision before the release", []store.PkgAdvisory{adv("0", "2.4.57-1ubuntu2", "")}, tagNotAffected},
+		{"fixed in an Ubuntu stable update", []store.PkgAdvisory{adv("0", "2.4.57-1ubuntu2.1", "")}, tagRevision},
 		{"worst record wins", []store.PkgAdvisory{adv("0", "2.4.56-1", ""), adv("0", "2.4.57-2+deb12u1", "")}, tagRevision},
 	} {
 		if got, _ := classifyRanges("2.4.57", c.recs); got != c.want {
@@ -91,7 +94,7 @@ func TestTagReleasesPicksTheReleaseThatShippedTheVersion(t *testing.T) {
 		{"Ubuntu", "2.4.52", "Ubuntu:22.04:LTS"}, // exact: a stable update of 2.4.52; noble's 2.4.52 upload was pre-release
 		{"Debian", "2.4.99", ""},
 	} {
-		rels, err := tagReleases(ctx, st, c.distro, "apache2", c.upstream)
+		rels, err := tagReleases(ctx, st, c.distro, "apache2", c.upstream, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,5 +156,52 @@ func TestOSVEcosystemsWalksTheIndex(t *testing.T) {
 	got, err := st.OSVEcosystems(context.Background(), "Ubuntu:")
 	if err != nil || strings.Join(got, ",") != "Ubuntu:22.04:LTS,Ubuntu:24.04:LTS,Ubuntu:Pro:22.04:LTS" {
 		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+// An untagged Apache/nginx (Debian's nginx sends no tag) on a host whose SSH banner names the distribution (#72).
+func TestInferredTagFindings(t *testing.T) {
+	db, _ := store.Open(":memory:")
+	st := store.New(db)
+	defer st.Close()
+	seedApache(t, st)
+	ctx := context.Background()
+	web := func(addr, version string) store.ServiceInfo {
+		return store.ServiceInfo{Address: addr, Port: 80, Proto: "tcp", Name: "http", Product: "Apache httpd", Version: version}
+	}
+	ssh := func(addr, version string) store.ServiceInfo {
+		return store.ServiceInfo{Address: addr, Port: 22, Proto: "tcp", Name: "ssh", Product: "OpenSSH", Version: version, Extra: "protocol 2.0"}
+	}
+
+	// Ubuntu host, 2.4.52 shipped exactly by 22.04: answered from the release's data, and the finding says it was inferred.
+	all := []store.ServiceInfo{ssh("10.0.0.1", "8.9p1 Ubuntu 3ubuntu0.13"), web("10.0.0.1", "2.4.52")}
+	fs, handled, err := inferredTagFindings(ctx, st, all[1], all)
+	if err != nil || !handled || len(fs) != 1 {
+		t.Fatalf("Ubuntu host: handled=%v err=%v findings=%+v", handled, err, fs)
+	}
+	if f := fs[0]; !strings.Contains(f.Title, "Ubuntu package, inferred") || !strings.Contains(f.Evidence, "22/tcp") ||
+		!strings.Contains(f.Evidence, "credentialed scan settles it") || f.Confidence != "tentative" {
+		t.Errorf("inferred finding: %+v", f)
+	}
+
+	cases := map[string][]store.ServiceInfo{
+		// Debian 12 is only a span match for 2.4.57: too weak when the distribution itself is inferred.
+		"span only": {ssh("10.0.0.2", "9.2p1 Debian 2+deb12u3"), web("10.0.0.2", "2.4.57")},
+		// Two services disagree on the distribution.
+		"conflicting evidence": {ssh("10.0.0.3", "8.9p1 Ubuntu 3ubuntu0.13"), {Address: "10.0.0.3", Port: 8080, Proto: "tcp", Product: "nginx", Version: "1.22.1", Extra: "(Debian)"}, web("10.0.0.3", "2.4.52")},
+		"no evidence":          {ssh("10.0.0.4", "9.6"), web("10.0.0.4", "2.4.52")},
+		// Evidence on another host does not count.
+		"other host": {ssh("10.0.0.9", "8.9p1 Ubuntu 3ubuntu0.13"), web("10.0.0.5", "2.4.52")},
+	}
+	for name, all := range cases {
+		s := all[len(all)-1]
+		if fs, handled, err := inferredTagFindings(ctx, st, s, all); err != nil || handled {
+			t.Errorf("%s: handled=%v err=%v findings=%+v", name, handled, err, fs)
+		}
+	}
+	// A tagged banner is not inferred (distroTagFindings answers it).
+	tagged := store.ServiceInfo{Address: "10.0.0.1", Port: 80, Proto: "tcp", Product: "Apache httpd", Version: "2.4.52", Extra: "(Ubuntu)"}
+	if _, handled, _ := inferredTagFindings(ctx, st, tagged, []store.ServiceInfo{ssh("10.0.0.1", "8.9p1 Ubuntu 3ubuntu0.13"), tagged}); handled {
+		t.Error("tagged banner went through inference")
 	}
 }

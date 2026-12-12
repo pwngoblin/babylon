@@ -92,8 +92,12 @@ func classifyRanges(upstream string, recs []store.PkgAdvisory) (tagClass, string
 			switch d := pkgver.Deb(debUpstream(r.Fixed), upstream); {
 			case d < 0:
 				c = tagNotAffected
-			case d == 0:
+			case d == 0 && stableUpdate.MatchString(r.Fixed):
 				c = tagRevision
+			case d == 0:
+				// A fix in a revision that is not a stable update ("1.22.1-1" against Debian 12's "1.22.1-9") was
+				// uploaded before the release: no build the release ever shipped has the flaw.
+				c = tagNotAffected
 			}
 		case r.LastAffected != "":
 			if pkgver.Deb(debUpstream(r.LastAffected), upstream) < 0 {
@@ -116,7 +120,7 @@ type tagRelease struct {
 // data has a fix in a revision of exactly this upstream version. When no release has one (Debian 12 shipped Apache
 // 2.4.57, and its first fix was already 2.4.59), the releases whose fixes span the version, oldest to newest, are used:
 // then no CVE can depend on the revision, and taking the worst verdict over them only keeps more CVEs, never fewer.
-func tagReleases(ctx context.Context, st *store.Store, distro, src, upstream string) ([]tagRelease, error) {
+func tagReleases(ctx context.Context, st *store.Store, distro, src, upstream string, exactOnly bool) ([]tagRelease, error) {
 	ecos, err := st.OSVEcosystems(ctx, distro+":")
 	if err != nil {
 		return nil, err
@@ -161,7 +165,7 @@ func tagReleases(ctx context.Context, st *store.Store, distro, src, upstream str
 		}
 	}
 	use := exact
-	if len(use) == 0 {
+	if len(use) == 0 && !exactOnly {
 		use = span
 	}
 	var out []tagRelease
@@ -203,7 +207,50 @@ func distroTagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo
 	}
 	src := tagSource[strings.ToLower(strings.TrimSpace(s.Product))]
 	distro := distroTag.FindStringSubmatch(s.Extra + " " + s.Banner)[1]
-	return tagFindings(ctx, st, s, distro, src, strings.TrimSpace(s.Version), strings.TrimSpace(s.Product))
+	return tagFindings(ctx, st, s, distro, src, strings.TrimSpace(s.Version), strings.TrimSpace(s.Product), "")
+}
+
+// hostDistro returns the distribution another service on the same host names ("OpenSSH 8.9p1 Ubuntu 3ubuntu0.13",
+// "Apache/2.4.57 (Debian)") and that evidence, or "" when none does or two disagree.
+func hostDistro(all []store.ServiceInfo, addr string) (distro, via string) {
+	for _, o := range all {
+		if o.Address != addr {
+			continue
+		}
+		m := distroTag.FindStringSubmatch(o.Version + " " + o.Extra + " " + o.Banner)
+		if m == nil {
+			continue
+		}
+		if distro != "" && distro != m[1] {
+			return "", ""
+		}
+		if distro == "" {
+			distro = m[1]
+			via = fmt.Sprintf("the service on %d/%s reports %q", o.Port, o.Proto, strings.TrimSpace(o.Product+" "+o.Version+" "+o.Extra))
+		}
+	}
+	return distro, via
+}
+
+// inferable reports whether a service is an Apache or nginx with a plain upstream version and no distribution tag.
+func inferable(s store.ServiceInfo) bool {
+	return tagSource[strings.ToLower(strings.TrimSpace(s.Product))] != "" && !distroTag.MatchString(s.Extra+" "+s.Banner) &&
+		upstreamV.MatchString(strings.TrimSpace(s.Version))
+}
+
+// inferredTagFindings answers an untagged Apache or nginx (Debian's nginx sends no tag) on a host whose other services
+// name Debian or Ubuntu, from that distribution's advisory data. It applies only when a release ships exactly this
+// upstream version as a stable update, never by the looser span rule: the package origin is inferred, so the version
+// must be one the distribution really ships. handled is false otherwise and the caller matches the upstream version.
+func inferredTagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, all []store.ServiceInfo) ([]model.Finding, bool, error) {
+	if !inferable(s) {
+		return nil, false, nil
+	}
+	distro, via := hostDistro(all, s.Address)
+	if distro == "" {
+		return nil, false, nil
+	}
+	return tagFindings(ctx, st, s, distro, tagSource[strings.ToLower(strings.TrimSpace(s.Product))], strings.TrimSpace(s.Version), strings.TrimSpace(s.Product), via)
 }
 
 // phpTagUpstream accepts a PHP version from web detection as a plain upstream version ("8.2.36").
@@ -218,12 +265,12 @@ func phpTagFindings(ctx context.Context, st *store.Store, base store.ServiceInfo
 		return nil, false, nil
 	}
 	distro := distroTag.FindStringSubmatch(base.Extra + " " + base.Banner)[1]
-	return tagFindings(ctx, st, base, distro, "php"+m[1], version, "PHP")
+	return tagFindings(ctx, st, base, distro, "php"+m[1], version, "PHP", "")
 }
 
 // tagFindings gives the three-way verdict for one source package whose upstream version, but not revision, is known.
-func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, distro, src, upstream, prod string) (out []model.Finding, handled bool, err error) {
-	rels, err := tagReleases(ctx, st, distro, src, upstream)
+func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, distro, src, upstream, prod, inferredVia string) (out []model.Finding, handled bool, err error) {
+	rels, err := tagReleases(ctx, st, distro, src, upstream, inferredVia != "")
 	if err != nil || len(rels) == 0 {
 		return nil, false, err
 	}
@@ -258,6 +305,13 @@ func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, dist
 		return nil, false, err
 	}
 	releases := strings.Join(names, ", ")
+	// pkgLabel and how say where the distribution came from: the banner itself, or another service on the host.
+	pkgLabel, how := distro+" package", ""
+	if inferredVia != "" {
+		pkgLabel = distro + " package, inferred"
+		how = fmt.Sprintf("\nThe banner names no distribution; %s, and %s ships exactly %s %s, so it is taken to be %s's package. A server built from source or installed from another repository would make these results wrong: a credentialed scan settles it.",
+			inferredVia, releases, src, upstream, distro)
+	}
 	banner := strings.TrimSpace(strings.TrimSpace(s.Product+" "+s.Version) + " " + s.Extra)
 	if !strings.EqualFold(prod, strings.TrimSpace(s.Product)) {
 		banner = fmt.Sprintf("%s %s (web detection), served by %s", prod, upstream, banner)
@@ -284,7 +338,7 @@ func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, dist
 		out = append(out, model.Finding{
 			Fingerprint: correlate.Fingerprint(s.Address, s.Port, s.Proto, []string{c}, "distro-tag:"+src),
 			Address:     s.Address, Port: s.Port, Proto: s.Proto,
-			Title:    fmt.Sprintf("%s: %s %s (%s package)", c, prod, upstream, distro),
+			Title:    fmt.Sprintf("%s: %s %s (%s)", c, prod, upstream, pkgLabel),
 			Family:   "Vulnerable software (version match)",
 			Severity: severityFromCVSS(cvss), CVSS: cvss, CVEs: []string{c},
 			Synopsis: fmt.Sprintf("The banner shows %s's %s %s. %s's advisory data lists every %s build of %s in %s as affected by %s.",
@@ -292,7 +346,7 @@ func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, dist
 			Remediation: remediation, Solution: "VendorFix",
 			Confidence: model.ConfFirm, Detection: "version", Engine: "banner-advisory", EngineRef: "distro-tag:" + src,
 			Evidence: fmt.Sprintf("Banner: %s on %d/%s\n%s (%s): %s is fixed in %s, a later upstream version, so the package revision the banner hides does not matter.",
-				banner, s.Port, s.Proto, v.eco, src, c, v.fix),
+				banner, s.Port, s.Proto, v.eco, src, c, v.fix) + how,
 			Product: prod, Version: upstream,
 		})
 	}
@@ -315,7 +369,7 @@ func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, dist
 		out = append(out, model.Finding{
 			Fingerprint: correlate.Fingerprint(s.Address, s.Port, s.Proto, nil, "distro-revision:"+src+":"+upstream),
 			Address:     s.Address, Port: s.Port, Proto: s.Proto,
-			Title:    fmt.Sprintf("%s %s (%s package): %d CVEs fixed in package updates, patch level unknown", prod, upstream, distro, len(revCVEs)),
+			Title:    fmt.Sprintf("%s %s (%s): %d CVEs fixed in package updates, patch level unknown", prod, upstream, pkgLabel, len(revCVEs)),
 			Family:   "Vulnerable software (version match)",
 			Severity: sev, CVSS: cvss, CVEs: revCVEs,
 			Synopsis: fmt.Sprintf("%s fixed %d CVEs in updates to its %s %s package. The banner does not show which update is installed, so the host is affected only if %s is older than %s.",
@@ -324,7 +378,7 @@ func tagFindings(ctx context.Context, st *store.Store, s store.ServiceInfo, dist
 			Solution:    "VendorFix",
 			Confidence:  model.ConfTentative, Detection: "version", Engine: "banner-advisory", EngineRef: "distro-revision:" + src,
 			Evidence: fmt.Sprintf("Banner: %s on %d/%s\n%s advisory data (%s) fixes each of these CVEs in a revision of %s %s; the latest such fix is %s.\nCVEs: %s",
-				banner, s.Port, s.Proto, distro, releases, src, upstream, fixList, strings.Join(revCVEs, ", ")),
+				banner, s.Port, s.Proto, distro, releases, src, upstream, fixList, strings.Join(revCVEs, ", ")) + how,
 			Product: prod, Version: upstream,
 		})
 	}
