@@ -24,8 +24,26 @@ func Available(max policy.Safety) []Check {
 // Builtin returns Babylon's built-in checks.
 func Builtin() []Check {
 	base := []Check{
-		sshWeakAlgorithms, redisUnauth, ftpAnonymous, smbSigning, smbv1, memcachedOpen, mongodbOpen,
-		x11Open, nfsExports, dnsRecursion, snmpPublic, vncNoAuth, telnetService, httpTrace, tlsWeakness, sshKeys, printerRawPort, deviceType,
+		// one check per line: a shared long line is where merge resolutions dropped entries (2026-12-12)
+		sshWeakAlgorithms,
+		redisUnauth,
+		ftpAnonymous,
+		smbSigning,
+		smbv1,
+		memcachedOpen,
+		mongodbOpen,
+		x11Open,
+		nfsExports,
+		dnsRecursion,
+		snmpPublic,
+		vncNoAuth,
+		telnetService,
+		httpTrace,
+		tlsWeakness,
+		sshKeys,
+		printerRawPort,
+		deviceType,
+		tlsHostname,
 	}
 	base = append(base, windowsChecks()...)
 	base = append(base, smbChecks()...)
