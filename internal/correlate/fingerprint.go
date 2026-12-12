@@ -43,6 +43,25 @@ var canonical = map[string]string{
 	"nuclei:mongodb-unauth":           "mongodb-unauthenticated",
 	"native:smb-signing":              "smb-signing-not-required",
 	"nuclei:smb-signing-not-required": "smb-signing-not-required",
+	// Unauthenticated service APIs that a native check (or pack rule) and a Nuclei template both report. Found in lab
+	// run 6 (2026-12-12): each was listed twice. Nessus reports each once.
+	"native:docker-api-open":               "docker-api-unauthenticated",
+	"nuclei:exposed-dockerd":               "docker-api-unauthenticated",
+	"native:kibana-open":                   "kibana-unauthenticated",
+	"nuclei:exposed-kibana":                "kibana-unauthenticated",
+	"native:consul-api-open":               "consul-api-unauthenticated",
+	"nuclei:hashicorp-consul-unauth":       "consul-api-unauthenticated",
+	"native:jupyter-open":                  "jupyter-unauthenticated",
+	"nuclei:unauth-jupyter-lab":            "jupyter-unauthenticated",
+	"nuclei:jupyter-notebooks-exposed":     "jupyter-unauthenticated",
+	"native:prometheus-open":               "prometheus-unauthenticated",
+	"nuclei:prometheus-unauth":             "prometheus-unauthenticated",
+	"native:BBL-HTTP-0025":                 "grafana-anonymous-access",
+	"nuclei:grafana-unauth-access":         "grafana-anonymous-access",
+	"native:BBL-HTTP-0014":                 "nomad-api-unauthenticated",
+	"nuclei:exposed-nomad":                 "nomad-api-unauthenticated",
+	"native:BBL-HTTP-0029":                 "alertmanager-unauthenticated",
+	"nuclei:unauthenticated-alert-manager": "alertmanager-unauthenticated",
 }
 
 // CheckKey returns the identity key for an engine's check, mapped to a shared
