@@ -10,6 +10,7 @@
 - Findings are ordered KEV, then severity, then confidence (previously confidence before severity, which put confirmed informational findings above possible critical ones). The web UI shows times in local time.
 
 ### Added
+- Web: session cookies without HttpOnly (and, on HTTPS, without Secure), and web servers that name an internal IP address when asked without a Host header, are reported, from Nmap's default `http-cookie-flags` and `http-internal-ip-disclosure` scripts (no extra traffic).
 - Verdicts of Nmap's safe vulnerability scripts, which already ran in every scan but were never reported, are now findings: Heartbleed (CVE-2014-0160), OpenSSL CCS injection (CVE-2014-0224), Ticketbleed (CVE-2016-9244), MS15-034 HTTP.sys (CVE-2015-1635), ROCA keys (CVE-2017-15361), RealVNC authentication bypass (CVE-2006-2369) and the WordPress 4.7.0/4.7.1 REST API flaw (CVE-2017-1001000). No extra traffic; scripts known to misfire (http-vuln-cve2011-3192 flags nginx) are not reported.
 - Services the light version scan leaves unnamed (PostgreSQL on a non-standard port) get one pass of Nmap's default version detection, so the checks that key on the service name run on them.
 - Without root, UDP pack checks send their single request to their well-known ports directly (as the native SNMP, IKE and TFTP probes do); only a protocol answer makes a finding.

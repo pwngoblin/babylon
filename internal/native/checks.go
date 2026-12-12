@@ -45,6 +45,8 @@ func Builtin() []Check {
 		deviceType,
 		tlsHostname,
 		nseVulnCheck,
+		httpCookieFlags,
+		httpInternalIP,
 	}
 	base = append(base, windowsChecks()...)
 	base = append(base, smbChecks()...)

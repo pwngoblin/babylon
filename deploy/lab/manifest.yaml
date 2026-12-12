@@ -42,6 +42,8 @@ expected:
   - {id: dvwa-exposure, port: 18083, title: "dvwa|phpinfo|configuration", min_confidence: confirmed, needs: nuclei}
   - {id: dvwa-cleartext-login, port: 18083, title: "Web Server Transmits Cleartext Credentials", min_confidence: firm, needs: allow-active, note: "DVWA's login page over plain HTTP"}
   - {id: dvwa-clickjacking, port: 18083, title: "Clickjacking", min_confidence: firm, needs: allow-active, note: "no X-Frame-Options or frame-ancestors"}
+  - {id: dvwa-cookie-httponly, port: 18083, title: "Session Cookies Not Marked HttpOnly", min_confidence: firm, note: "PHPSESSID without HttpOnly (http-cookie-flags output in the 2026-12-12 lab DB)"}
+  - {id: solr-internal-ip, port: 8983, title: "Internal IP Disclosure", min_confidence: confirmed, note: "answers a Host-less HTTP/1.0 request with its container address (http-internal-ip-disclosure in the 2026-12-12 lab DB)"}
   # ---- misconfiguration (native checks and NSE) ----
   # ---- mail, Tomcat and DNS services added 2026-12-02 (each verified by hand and by a real scan before it was listed) ----
   - {id: smtp-vrfy, port: 12525, title: "answers VRFY", min_confidence: confirmed}
