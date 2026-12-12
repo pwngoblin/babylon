@@ -2,6 +2,7 @@ package audit
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,8 @@ const (
 	cmdPasswd    = `cat /etc/passwd 2>/dev/null`
 	cmdPwQuality = `cat /etc/security/pwquality.conf 2>/dev/null`
 	cmdMounts    = `cat /proc/mounts 2>/dev/null`
+	// cmdPAM reads the PAM stacks for logins and password changes (Debian/Ubuntu common-*, RHEL system-/password-auth).
+	cmdPAM       = `cat /etc/pam.d/common-auth /etc/pam.d/common-password /etc/pam.d/system-auth /etc/pam.d/password-auth 2>/dev/null`
 	cmdUnits     = `systemctl list-unit-files --state=enabled --no-legend --no-pager 2>/dev/null`
 	cmdSysctlNet = `sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.accept_source_route net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies kernel.randomize_va_space fs.suid_dumpable 2>/dev/null`
 	// cmdSysctlHarden reads kernel and network settings straight from /proc/sys, so it also works where the sysctl tool
@@ -29,7 +32,7 @@ const (
 )
 
 func init() {
-	allow(cmdLoginDefs, cmdPasswd, cmdPwQuality, cmdMounts, cmdUnits, cmdSysctlNet, cmdSysctlHarden, cmdStat2)
+	allow(cmdLoginDefs, cmdPasswd, cmdPwQuality, cmdPAM, cmdMounts, cmdUnits, cmdSysctlNet, cmdSysctlHarden, cmdStat2)
 	Rules = append(Rules, baselineRules...)
 }
 
@@ -38,6 +41,7 @@ type Baseline struct {
 	LoginDefs map[string]string // nil when /etc/login.defs was unreadable
 	Accounts  []Account         // nil when /etc/passwd was unreadable
 	PwQuality map[string]string
+	PAM       map[string]string // PAM module -> arguments, from the login and password stacks; nil when unreadable
 	Mounts    []Mount
 	Units     map[string]bool // enabled systemd unit files; nil without systemd
 }
@@ -68,6 +72,9 @@ func collectBaseline(f *Facts, run func(string) string) {
 	b.Accounts = ParsePasswd(run(cmdPasswd))
 	if out := run(cmdPwQuality); out != "" {
 		b.PwQuality = ParseKeyValues(out)
+	}
+	if out := run(cmdPAM); strings.TrimSpace(out) != "" {
+		b.PAM = ParsePAM(out)
 	}
 	b.Mounts = ParseMounts(run(cmdMounts))
 	b.Units = ParseUnits(run(cmdUnits))
@@ -440,4 +447,36 @@ func ProcSysAsSysctl(out string) string {
 		fmt.Fprintf(&b, "%s = %s\n", strings.ReplaceAll(strings.TrimPrefix(path, "/proc/sys/"), "/", "."), strings.TrimSpace(val))
 	}
 	return b.String()
+}
+
+// ParsePAM reads PAM stack lines ("auth [success=1 default=ignore] pam_unix.so nullok") into module -> arguments.
+// A module listed more than once gets all its arguments. Includes and comments are skipped.
+func ParsePAM(s string) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 || strings.HasPrefix(f[0], "#") || strings.HasPrefix(f[0], "@") {
+			continue
+		}
+		i := 1
+		if strings.HasPrefix(f[i], "[") {
+			for i < len(f) && !strings.HasSuffix(f[i], "]") {
+				i++
+			}
+		}
+		i++ // past the control field
+		if i >= len(f) || f[i] == "include" || f[i] == "substack" {
+			continue
+		}
+		mod := path.Base(f[i])
+		if !strings.HasPrefix(mod, "pam_") {
+			continue
+		}
+		args := strings.Join(f[i+1:], " ")
+		if prev, ok := out[mod]; ok && prev != "" {
+			args = strings.TrimSpace(prev + " " + args)
+		}
+		out[mod] = args
+	}
+	return out
 }
