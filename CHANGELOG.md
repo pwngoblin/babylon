@@ -9,12 +9,22 @@
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
 
 ### Added
-- Web: pages that any site can frame (clickjacking) and login forms served over plain HTTP are reported (with `--allow-active`; one GET of the entry page per web service, redirects followed only on the same service).
+- Services the light version scan leaves unnamed (PostgreSQL on a non-standard port) get one pass of Nmap's default version detection, so the checks that key on the service name run on them.
+- Without root, UDP pack checks send their single request to their well-known ports directly (as the native SNMP, IKE and TFTP probes do); only a protocol answer makes a finding.
+- "r-service (rsh) is likely listening" (tentative) for port 514 seen as tcpwrapped, which is how rshd looks to an unprivileged scanner.
+- `babylon lab run` dials every expected TCP port before and after the scan; expectations whose service was down are reported as DOWN (not missed) and fail the run.
 - TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
 ### Fixed
-- Assets named "address:port" (from Nuclei targets without a scheme) no longer appear; existing ones are merged into their host by a database migration. Web UI: offset severity cards, "1 root causes", raw stage names.
+- chargen detection matched only a stream that starts at "!"; it now accepts any block of the rotating pattern (TCP and UDP).
+- X11 servers that accept any client are reported from Nmap's own X11 probe ("open") when the x11-access script is silent.
+- A TLS port whose certificate Nmap's ssl-cert did not return (servers that prefer anonymous suites) is probed for its certificate, so expiry, self-signed, weak-hash and short-key findings are no longer lost.
+- The scan summary lists at most six weak TLS suites per port (a legacy server listed over a hundred).
+- **Scope:** the full unauthenticated template's Nmap script selection `(default or safe)` included broadcast scripts, which send to the local network segment whatever the targets are: a lab scan of 127.0.0.1 reached WS-Discovery devices on the LAN. `broadcast` is now a denied category, subtracted from every category expression.
+- A host Nmap abandons at its host timeout comes back with no ports. It was stored as a host with every service closed and the scan reported "completed" (the lab scored 0%, and a diff would have shown every earlier finding as resolved). It is no longer stored, and the port scan job fails with a message, so the scan is "partial".
+- End-of-life pack findings kept the title of the first scan that saw them ("Unsupported Elasticsearch 1.4.2" on a 6.8.23 server): a changed title of a version-based finding is now kept per scan.
+- The targeted UDP scan now covers chargen (19), WS-Discovery (3702), Ubiquiti discovery (10001) and Memcached (11211): four UDP pack checks could never run.
 - Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
 
 ## 0.1.2 (2026-12-11)

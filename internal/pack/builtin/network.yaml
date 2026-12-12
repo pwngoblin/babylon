@@ -47,7 +47,7 @@ checks:
     transport: tcp
     when: { services: [chargen], ports: [19] }
     steps:
-      - { read: 256, expect: { body: '!"#\$%&''\(\)\*\+,-\./0123456789' } }
+      - { read: 256, expect: { body: '0123456789:;<=>\?|@ABCDEFGHIJKLMNO|PQRSTUVWXYZ\[\\\]\^_|abcdefghijklmnop' } }  # any line holds a full block, whatever the rotation
     finding:
       title: Character generator (chargen) service is running
       synopsis: A legacy test service that is abused for traffic amplification is enabled.
@@ -56,6 +56,8 @@ checks:
     controls: ["NIST-800-53:CM-7"]
     tests:
       - { name: chargen, want: finding, responses: [{ data: "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefgh\r\n" }] }
+      - { name: rotated, want: finding, responses: [{ data: "/0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvw\r\n" }] }
+      - { name: wrapped, want: finding, responses: [{ data: "qrstuvwxyz{|}~ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVW\r\n" }] }
       - { name: other, want: none, responses: [{ data: "hello\r\n" }] }
 
   - id: BBL-TCP-0004
@@ -168,7 +170,7 @@ checks:
     transport: udp
     when: { services: [chargen], ports: [19] }
     steps:
-      - { send: "\r\n", read: 2048, expect: { body: '!"#\$%&''\(\)\*\+,-\./0123456789' } }
+      - { send: "\r\n", read: 2048, expect: { body: '0123456789:;<=>\?|@ABCDEFGHIJKLMNO|PQRSTUVWXYZ\[\\\]\^_|abcdefghijklmnop' } }
     finding:
       title: Character generator (chargen) answers on UDP
       synopsis: A legacy test service that is abused for traffic amplification is enabled.
@@ -177,4 +179,6 @@ checks:
     controls: ["NIST-800-53:CM-7", "NIST-800-53:SC-5"]
     tests:
       - { name: chargen, want: finding, responses: [{ data: "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ\r\n" }] }
+      - { name: rotated, want: finding, responses: [{ data: "/0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvw\r\n" }] }
+      - { name: wrapped, want: finding, responses: [{ data: "qrstuvwxyz{|}~ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVW\r\n" }] }
       - { name: other, want: none, responses: [{ data: "x" }] }

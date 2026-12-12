@@ -360,6 +360,26 @@ func (s *Store) SetServiceVersion(ctx context.Context, scanID, assetID int64, po
 	})
 }
 
+// SetServiceIdentity names a service the port scan left unnamed (see nmap.PlanIdentify). A service that already has a
+// name keeps it: the port scan's identification stays authoritative.
+func (s *Store) SetServiceIdentity(ctx context.Context, scanID, assetID int64, port int, proto string, svc model.Service) (bool, error) {
+	b, _ := json.Marshal(nonNil(svc.CPEs))
+	var changed bool
+	err := s.W.Do(ctx, func(tx *sql.Tx) error {
+		r, err := tx.Exec(`UPDATE service SET name=?, product=?, version=?, extrainfo=?, tunnel=?, cpes=?
+			WHERE scan_id=? AND asset_id=? AND port=? AND proto=? AND COALESCE(name,'') IN ('','unknown')`,
+			svc.Name, nullable(svc.Product), nullable(svc.Version), nullable(svc.ExtraInfo), nullable(svc.Tunnel), string(b),
+			scanID, assetID, port, proto)
+		if err != nil {
+			return err
+		}
+		n, _ := r.RowsAffected()
+		changed = n > 0
+		return nil
+	})
+	return changed, err
+}
+
 // UDPUnanswered returns the hosts that have UDP ports nmap could only call open|filtered (no reply). Native UDP
 // probes speak the protocol themselves (TFTP answers from a new source port, which nmap's version scan never sees),
 // so such hosts still get them even when nothing on the host is plainly open.

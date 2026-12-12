@@ -303,7 +303,11 @@ func printSummary(w io.Writer, ctx context.Context, st *store.Store, id int64, s
 		}
 		svc := strings.TrimSpace(strings.Join([]string{r.Name, r.Product, r.Version}, " "))
 		fmt.Fprintf(w, "  %5d/%-3s %s\n", r.Port, r.Proto, svc)
-		for _, weak := range r.TLSWeak {
+		for i, weak := range r.TLSWeak { // a legacy server can list 100+ weak suites; the findings carry them all
+			if i == 6 {
+				fmt.Fprintf(w, "            ! ... %d more (see the TLS findings)\n", len(r.TLSWeak)-i)
+				break
+			}
 			fmt.Fprintf(w, "            ! %s\n", weak)
 		}
 	}

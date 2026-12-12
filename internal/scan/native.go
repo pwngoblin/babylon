@@ -67,8 +67,13 @@ func nativeStage(st *store.Store, res *policy.Resolved, packDir string, extraDep
 			if err != nil {
 				return err
 			}
+			counts, err := st.JobCounts(bg, job.ScanID)
+			if err != nil {
+				return err
+			}
+			udpScanned := counts[StageUDP][store.JobDone] > 0
 			for _, addr := range job.Targets {
-				env := &native.Env{Address: addr, Now: time.Now(), Fragile: st.IsFragile(bg, addr)}
+				env := &native.Env{Address: addr, Now: time.Now(), Fragile: st.IsFragile(bg, addr), UDPUnscanned: !udpScanned}
 				for _, s := range all {
 					if s.Address == addr {
 						env.AssetID = s.AssetID

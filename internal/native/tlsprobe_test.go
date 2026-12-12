@@ -1,6 +1,7 @@
 package native
 
 import (
+	"babylon/internal/model"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -116,5 +117,21 @@ func TestTLSProbeSkipsPortsNmapDescribed(t *testing.T) {
 	got := tlsServices(e)
 	if len(got) != 1 || got[0].Port != 8443 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// ssl-cert is silent when the server picks an anonymous suite; ssl-enum-ciphers still lists the protocols. The probe
+// then fetches the certificate and reports only certificate issues (measured on the lab's weak-tls nginx).
+func TestTLSProbeFetchesCertNmapMissed(t *testing.T) {
+	e := &Env{Services: []store.ServiceInfo{{Port: 14443, Proto: "tcp", Name: "http", Tunnel: "ssl"}},
+		TLS: []store.TLSRow{{Port: 14443, Proto: "tcp", Protocols: []model.TLSProtocol{{Name: "TLSv1.0"}}}}}
+	got := tlsServices(e)
+	if len(got) != 1 || !got[0].certOnly {
+		t.Fatalf("got %+v", got)
+	}
+	for k := range certKeys {
+		if k == "" {
+			t.Fatal("empty key")
+		}
 	}
 }

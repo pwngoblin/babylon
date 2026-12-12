@@ -307,3 +307,5 @@ func TestConfigCheckNamesTheCVEFindingAVersionMatchFoundFirst(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 }
+
+// A version-based pack finding names the version only in its title (no Version field): a later scan that sees another

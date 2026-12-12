@@ -259,3 +259,23 @@ func TestSambaVersionComesFromSMBOSDiscovery(t *testing.T) {
 		}
 	}
 }
+
+// A host Nmap abandoned at --host-timeout comes back with no ports. It must not reach the store as a host with every
+// service closed: Parse reports it in TimedOut instead (lab, 2026-12-12: recall fell to 0% with the scan "completed").
+func TestTimedOutHostIsReportedNotIngested(t *testing.T) {
+	x := `<?xml version="1.0"?><nmaprun><host starttime="1" endtime="2" timedout="true"><status state="up" reason="user-set"/>` +
+		`<address addr="127.0.0.1" addrtype="ipv4"/></host>` +
+		`<host><status state="up" reason="syn-ack"/><address addr="10.0.0.2" addrtype="ipv4"/><ports><port protocol="tcp" portid="22">` +
+		`<state state="open"/><service name="ssh"/></port></ports></host><runstats><finished/></runstats></nmaprun>`
+	var got []string
+	st, err := Parse(strings.NewReader(x), func(h model.Host) error { got = append(got, h.Address); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "10.0.0.2" || st.Hosts != 1 {
+		t.Fatalf("ingested %v (hosts %d)", got, st.Hosts)
+	}
+	if len(st.TimedOut) != 1 || st.TimedOut[0] != "127.0.0.1" {
+		t.Fatalf("timed out = %v", st.TimedOut)
+	}
+}

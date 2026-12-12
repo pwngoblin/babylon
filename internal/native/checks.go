@@ -269,21 +269,40 @@ var mongodbOpen = Check{
 
 var x11Open = Check{
 	ID: "x11-open", Name: "X11 server accepts connections", Family: "Misconfiguration",
-	Needs: scriptNeeds("x11-access"),
-	Run: func(e *Env) []Finding {
-		return perHit(e, "x11-access", func(h ScriptHit) *Finding {
-			if !strings.Contains(h.Output, "X server access is granted") {
-				return nil
-			}
-			return &Finding{
-				Title: "X11 Server Accepts Unauthenticated Connections", Severity: "critical",
-				Synopsis:    "An X server grants access to remote clients without authentication.",
-				Description: "Remote clients can capture the screen, log keystrokes and inject input.",
-				Remediation: "Disable TCP listening in the X server (-nolisten tcp) or require MIT-MAGIC-COOKIE authentication.",
-				Evidence:    firstLines(h.Output, 4),
-			}
-		})
+	Needs: func(e *Env) string {
+		if len(x11Findings(e)) > 0 || len(e.ScriptAnywhere("x11-access")) > 0 {
+			return ""
+		}
+		return "no X11 service that accepts connections (no x11-access result and Nmap's X11 probe did not report open)"
 	},
+	Run: x11Findings,
+}
+
+func x11Findings(e *Env) []Finding {
+	mk := func(port int, proto, ev string) Finding {
+		return Finding{Port: port, Proto: proto,
+			Title: "X11 Server Accepts Unauthenticated Connections", Severity: "critical",
+			Synopsis:    "An X server grants access to remote clients without authentication.",
+			Description: "Remote clients can capture the screen, log keystrokes and inject input.",
+			Remediation: "Disable TCP listening in the X server (-nolisten tcp) or require MIT-MAGIC-COOKIE authentication.",
+			Evidence:    ev}
+	}
+	var out []Finding
+	done := map[int]bool{}
+	for _, h := range e.ScriptAnywhere("x11-access") {
+		if strings.Contains(h.Output, "X server access is granted") {
+			done[h.Service.Port] = true
+			out = append(out, mk(h.Service.Port, h.Service.Proto, firstLines(h.Output, 4)))
+		}
+	}
+	// Nmap's X11 version probe sends a connection setup without credentials and reports "(open)" when the server
+	// accepts it; the x11-access script is silent against some servers (Xvfb -ac in the lab) that the probe sees.
+	for _, s := range e.Services {
+		if s.Proto == "tcp" && strings.EqualFold(s.Name, "X11") && strings.EqualFold(strings.TrimSpace(s.Extra), "open") && !done[s.Port] {
+			out = append(out, mk(s.Port, s.Proto, fmt.Sprintf("Nmap X11 probe: %s (open): the connection setup without credentials was accepted", s.Product)))
+		}
+	}
+	return out
 }
 
 var vncNoAuth = Check{
