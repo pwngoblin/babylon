@@ -50,7 +50,8 @@ expected:
   - {id: tomcat-ajp-open, port: 8009, title: "AJP connector answers", min_confidence: firm, note: "Tomcat 8.5.50 with the AJP connector on all interfaces (the Ghostcat precondition)"}
   - {id: dns-recursion-open, port: 53, title: "recursive queries", min_confidence: tentative, needs: root, note: "the NSE dns-recursion script runs only on UDP/53, so it needs a privileged scan"}
   - {id: redis-noauth, port: 16379, title: "redis", family: Misconfiguration, min_confidence: confirmed}
-  - {id: ssh-weak-algorithms, port: 12222, title: "weak algorithms", min_confidence: confirmed}
+  - {id: ssh-weak-mac, port: 12222, title: "SSH Weak MAC Algorithms Enabled", min_confidence: confirmed, note: "OpenSSH 8.4 offers umac-64@openssh.com"}
+  - {id: ssh-terrapin, port: 12222, cve: CVE-2023-48795, min_confidence: confirmed, note: "OpenSSH 8.4 offers chacha20-poly1305 and has no strict key exchange (added in 9.6)"}
   - {id: mongo-noauth, port: 27017, title: "mongo", min_confidence: confirmed}
   - {id: memcached-open, port: 11211, title: "memcached", min_confidence: confirmed}
   - {id: smb-signing, port: 445, title: "smb.*signing", min_confidence: confirmed}

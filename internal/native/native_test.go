@@ -309,7 +309,7 @@ func TestProbeChecksOnlyAvailableWithActiveSafety(t *testing.T) {
 func TestWeakSSHAlgorithmsFromTerseNmapOutputPlusTables(t *testing.T) {
 	out := "\n  kex_algorithms: (2)\n  encryption_algorithms: (1)\n  kex_algorithms:\n    curve25519-sha256\n    diffie-hellman-group14-sha1\n  encryption_algorithms:\n    3des-cbc"
 	weak := WeakSSHAlgorithms(out)
-	if len(weak) != 2 || !strings.Contains(weak[0], "diffie-hellman-group14-sha1") || weak[1] != "cipher: 3des-cbc" {
+	if j := strings.Join(weak, "|"); len(weak) != 2 || !strings.Contains(j, "kex: diffie-hellman-group14-sha1") || !strings.Contains(j, "cipher: 3des-cbc") {
 		t.Errorf("%v", weak)
 	}
 }
@@ -388,5 +388,43 @@ func TestFragileHostsSkipProbeLevelChecks(t *testing.T) {
 	rows, _ := st.ListFindings(ctx, id, "")
 	if len(rows) != 1 || rows[0].Title != "seen" {
 		t.Fatalf("read-only checks must still run: %+v", rows)
+	}
+}
+
+// Each SSH weakness is its own finding (Nessus reports them apart), and Terrapin is decided from the algorithm lists:
+// ChaCha20-Poly1305, or CBC with an encrypt-then-MAC algorithm, without strict key exchange.
+func TestSSHIssueFindings(t *testing.T) {
+	keys := func(out string) string {
+		var k []string
+		for _, f := range sshIssueFindings(parseSSHAlgos(out)) {
+			k = append(k, f.Key)
+		}
+		return strings.Join(k, ",")
+	}
+	// OpenSSH 7.4 (CentOS 7) defaults, as ssh2-enum-algos prints them.
+	old := "\n  kex_algorithms: (4)\n      curve25519-sha256\n      diffie-hellman-group-exchange-sha1\n      diffie-hellman-group14-sha1\n      diffie-hellman-group1-sha1\n" +
+		"  server_host_key_algorithms: (3)\n      ssh-rsa\n      ssh-ed25519\n      ssh-dss\n" +
+		"  encryption_algorithms: (6)\n      chacha20-poly1305@openssh.com\n      aes128-ctr\n      aes128-cbc\n      3des-cbc\n      arcfour\n      blowfish-cbc\n" +
+		"  mac_algorithms: (3)\n      umac-64-etm@openssh.com\n      hmac-sha2-256\n      hmac-md5\n  compression_algorithms: (1)\n      none"
+	if got := keys(old); got != "weak-cipher,cbc,weak-mac,weak-kex,dsa-hostkey,terrapin" {
+		t.Errorf("old OpenSSH: %s", got)
+	}
+	// OpenSSH 9.6+: ChaCha20 is still offered, but strict key exchange closes Terrapin.
+	patched := "\n  kex_algorithms: (3)\n      curve25519-sha256\n      ext-info-s\n      kex-strict-s-v00@openssh.com\n" +
+		"  encryption_algorithms: (2)\n      chacha20-poly1305@openssh.com\n      aes256-gcm@openssh.com\n  mac_algorithms: (1)\n      hmac-sha2-256-etm@openssh.com"
+	if got := keys(patched); got != "" {
+		t.Errorf("OpenSSH 9.6: %s", got)
+	}
+	// OpenSSH 9.3 without strict kex: Terrapin only.
+	if got := keys(strings.Replace(patched, "      kex-strict-s-v00@openssh.com\n", "", 1)); got != "terrapin" {
+		t.Errorf("OpenSSH 9.3: %s", got)
+	}
+	// CBC without any EtM MAC is not Terrapin.
+	if got := keys("\n  kex_algorithms: (1)\n      curve25519-sha256\n  encryption_algorithms: (1)\n      aes128-cbc\n  mac_algorithms: (1)\n      hmac-sha2-256"); got != "cbc" {
+		t.Errorf("CBC without EtM: %s", got)
+	}
+	// No key exchange list (script output cut short): no Terrapin claim.
+	if got := keys("\n  encryption_algorithms: (1)\n      chacha20-poly1305@openssh.com"); got != "" {
+		t.Errorf("partial output: %s", got)
 	}
 }

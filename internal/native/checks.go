@@ -57,35 +57,62 @@ func perHit(e *Env, script string, fn func(ScriptHit) *Finding) []Finding {
 
 var sshWeakKex = map[string]string{
 	"diffie-hellman-group1-sha1": "1024-bit Diffie-Hellman with SHA-1", "diffie-hellman-group14-sha1": "SHA-1 key exchange",
-	"diffie-hellman-group-exchange-sha1": "SHA-1 key exchange",
+	"diffie-hellman-group-exchange-sha1": "SHA-1 key exchange", "rsa1024-sha1": "1024-bit RSA with SHA-1",
 }
 var sshWeakCiphers = []string{"3des-cbc", "arcfour", "arcfour128", "arcfour256", "blowfish-cbc", "cast128-cbc", "des-cbc", "rijndael-cbc", "aes128-cbc", "aes192-cbc", "aes256-cbc"}
 var sshWeakMACs = []string{"hmac-md5", "hmac-md5-96", "hmac-sha1-96", "umac-64@openssh.com", "hmac-ripemd160"}
 var sshWeakHostKeys = []string{"ssh-dss"}
 
+// sshIssue is one SSH weakness as Nessus reports them: each on its own, with its own fix.
+type sshIssue struct{ key, title, sev, syn, desc, fix string }
+
+var sshIssues = []sshIssue{
+	{"weak-cipher", "SSH Weak Encryption Algorithms Enabled", "medium",
+		"The SSH server offers broken or no encryption (arcfour/RC4, single DES or none).",
+		"RC4 has a biased keystream, single DES keys can be searched exhaustively, and 'none' sends the session in clear text.",
+		"Remove arcfour*, des-cbc and none from Ciphers in sshd_config; use chacha20-poly1305, aes-gcm or aes-ctr."},
+	{"cbc", "SSH Server CBC Mode Ciphers Enabled", "low",
+		"The SSH server offers ciphers in CBC mode.",
+		"SSH's use of CBC lets an attacker who can tamper with the connection recover small amounts of plaintext (CVE-2008-5161), and CBC with encrypt-then-MAC is open to Terrapin.",
+		"Remove the *-cbc ciphers from Ciphers in sshd_config; use chacha20-poly1305, aes-gcm or aes-ctr."},
+	{"weak-mac", "SSH Weak MAC Algorithms Enabled", "low",
+		"The SSH server offers MD5-based or truncated (96-bit or 64-bit) message authentication.",
+		"Weak or short MACs make it easier to forge or tamper with packets of the session.",
+		"Remove hmac-md5*, *-96, umac-64 and hmac-ripemd160 from MACs in sshd_config; prefer the *-etm@openssh.com SHA-2 MACs."},
+	{"weak-kex", "SSH Weak Key Exchange Algorithms Enabled", "low",
+		"The SSH server offers key exchange with SHA-1 or a 1024-bit group.",
+		"A 1024-bit Diffie-Hellman group can be precomputed by a well-resourced attacker, and SHA-1 is no longer collision resistant. RFC 9142 deprecates these methods.",
+		"Remove diffie-hellman-group1-sha1, diffie-hellman-group14-sha1 and diffie-hellman-group-exchange-sha1 from KexAlgorithms; use curve25519-sha256 or sntrup761x25519/mlkem768x25519."},
+	{"dsa-hostkey", "SSH DSA Host Key Offered", "low",
+		"The SSH server offers a DSA (ssh-dss) host key.",
+		"DSA host keys are limited to 1024 bits with SHA-1 and were removed from OpenSSH; clients may fail to verify the server or rely on a weak key.",
+		"Remove the DSA HostKey and offer Ed25519, ECDSA or RSA (rsa-sha2) host keys."},
+	{"terrapin", "SSH Terrapin Prefix Truncation Weakness (CVE-2023-48795)", "medium",
+		"The SSH server is open to the Terrapin prefix truncation attack.",
+		"With ChaCha20-Poly1305, or a CBC cipher with an encrypt-then-MAC algorithm, an attacker on the network path can drop messages at the start of the secure channel without detection, for example to downgrade keystroke-timing protections. The server does not advertise strict key exchange (kex-strict-s-v00@openssh.com), the countermeasure.",
+		"Upgrade to an SSH server with strict key exchange (OpenSSH 9.6 or later, or a vendor fix for CVE-2023-48795), or disable chacha20-poly1305@openssh.com and the CBC ciphers paired with *-etm MACs."},
+}
+
 var sshWeakAlgorithms = Check{
 	ID: "ssh-weak-algorithms", Name: "SSH server supports weak algorithms", Family: "Misconfiguration",
 	Needs: scriptNeeds("ssh2-enum-algos"),
 	Run: func(e *Env) []Finding {
-		return perHit(e, "ssh2-enum-algos", func(h ScriptHit) *Finding {
-			weak := WeakSSHAlgorithms(h.Output)
-			if len(weak) == 0 {
-				return nil
+		var out []Finding
+		for _, h := range e.ScriptAnywhere("ssh2-enum-algos") {
+			for _, f := range sshIssueFindings(parseSSHAlgos(h.Output)) {
+				f.Port, f.Proto = h.Service.Port, h.Service.Proto
+				out = append(out, f)
 			}
-			return &Finding{
-				Title: "SSH Server Supports Weak Algorithms", Severity: "low",
-				Synopsis:    "The SSH server offers cryptographic algorithms that are considered weak.",
-				Description: "The server advertises deprecated key exchange, cipher, MAC or host-key algorithms. A client or attacker may negotiate them, weakening the connection.",
-				Remediation: "Remove the listed algorithms from the sshd configuration (KexAlgorithms, Ciphers, MACs, HostKeyAlgorithms).",
-				Evidence:    strings.Join(weak, "\n"), Detection: "config",
-			}
-		})
+		}
+		return out
 	},
 }
 
-// WeakSSHAlgorithms extracts weak algorithms from ssh2-enum-algos output.
-func WeakSSHAlgorithms(out string) []string {
-	var weak []string
+// parseSSHAlgos reads ssh2-enum-algos output into algorithm lists by section (kex, hostkey, cipher, mac). Nmap may
+// print the counts first and the lists later under repeated headers; both forms are read.
+func parseSSHAlgos(out string) map[string][]string {
+	algos := map[string][]string{}
+	seen := map[string]bool{}
 	section := ""
 	for _, line := range strings.Split(out, "\n") {
 		t := strings.TrimSpace(line)
@@ -100,18 +127,78 @@ func WeakSSHAlgorithms(out string) []string {
 			section = "mac"
 		case strings.HasPrefix(t, "compression_algorithms"):
 			section = ""
-		case t != "" && section != "":
-			if why, ok := sshWeakKex[t]; ok && section == "kex" {
-				weak = append(weak, fmt.Sprintf("kex: %s (%s)", t, why))
-			}
-			if section == "cipher" && contains(sshWeakCiphers, t) {
-				weak = append(weak, "cipher: "+t)
-			}
-			if section == "mac" && contains(sshWeakMACs, t) {
-				weak = append(weak, "mac: "+t)
-			}
-			if section == "hostkey" && contains(sshWeakHostKeys, t) {
-				weak = append(weak, "host key: "+t)
+		case t != "" && section != "" && !seen[section+" "+t]:
+			seen[section+" "+t] = true
+			algos[section] = append(algos[section], t)
+		}
+	}
+	return algos
+}
+
+func sshIssueFindings(a map[string][]string) []Finding {
+	hits := map[string][]string{}
+	for _, k := range a["kex"] {
+		if why, ok := sshWeakKex[k]; ok {
+			hits["weak-kex"] = append(hits["weak-kex"], fmt.Sprintf("kex: %s (%s)", k, why))
+		}
+	}
+	cbc, etm := false, false
+	for _, c := range a["cipher"] {
+		switch {
+		case strings.HasPrefix(c, "arcfour") || c == "des-cbc" || c == "des-cbc@ssh.com" || c == "none":
+			hits["weak-cipher"] = append(hits["weak-cipher"], "cipher: "+c)
+		}
+		if strings.Contains(c, "-cbc") {
+			cbc = true
+			hits["cbc"] = append(hits["cbc"], "cipher: "+c)
+		}
+	}
+	for _, m := range a["mac"] {
+		if contains(sshWeakMACs, m) {
+			hits["weak-mac"] = append(hits["weak-mac"], "mac: "+m)
+		}
+		if strings.Contains(m, "-etm@openssh.com") {
+			etm = true
+		}
+	}
+	for _, k := range a["hostkey"] {
+		if contains(sshWeakHostKeys, k) {
+			hits["dsa-hostkey"] = append(hits["dsa-hostkey"], "host key: "+k)
+		}
+	}
+	chacha := contains(a["cipher"], "chacha20-poly1305@openssh.com")
+	if len(a["kex"]) > 0 && (chacha || (cbc && etm)) && !contains(a["kex"], "kex-strict-s-v00@openssh.com") {
+		why := "chacha20-poly1305@openssh.com offered"
+		if !chacha {
+			why = "CBC ciphers offered together with encrypt-then-MAC algorithms"
+		}
+		hits["terrapin"] = []string{why, "kex-strict-s-v00@openssh.com not advertised"}
+	}
+	var out []Finding
+	for _, is := range sshIssues {
+		if len(hits[is.key]) == 0 {
+			continue
+		}
+		f := Finding{Key: is.key, Title: is.title, Severity: is.sev, Synopsis: is.syn, Description: is.desc,
+			Remediation: is.fix, Evidence: strings.Join(hits[is.key], "\n"), Detection: "config"}
+		if is.key == "terrapin" {
+			f.CVEs = []string{"CVE-2023-48795"}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// WeakSSHAlgorithms lists every weak algorithm ssh2-enum-algos output shows, one per line.
+func WeakSSHAlgorithms(out string) []string {
+	var weak []string
+	for _, f := range sshIssueFindings(parseSSHAlgos(out)) {
+		if f.Key == "terrapin" {
+			continue
+		}
+		for _, l := range strings.Split(f.Evidence, "\n") {
+			if !contains(weak, l) {
+				weak = append(weak, l)
 			}
 		}
 	}
