@@ -28,8 +28,8 @@ func TestFingerprintSignaturesAreStrict(t *testing.T) {
 	cases := []struct {
 		name, fp, want string
 	}{
-		{"unknown", `SF:%r(GetRequest,8,"AMQP\0\0\t\x01");`, "amqp"},                                   // RabbitMQ 3
-		{"", `SF:%r(NULL,8,"AMQP\0\x01\0\0");`, "amqp"},                                                // AMQP 1.0
+		{"unknown", `SF:%r(GetRequest,8,"AMQP\0\0\t\x01");`, "amqp"},                                // RabbitMQ 3
+		{"", `SF:%r(NULL,8,"AMQP\0\x01\0\0");`, "amqp"},                                             // AMQP 1.0
 		{"unknown", `SF:%r(GetRequest,2A,"HTTP/1\.0\x20200\x20OK\r\n\r\nAMQP\0\0\t\x01");`, "http"}, // header inside other data: not AMQP, but the reply is an HTTP status line
 		{"unknown", `SF:%r(GetRequest,8,"AMQPXXXX");`, "unknown"},
 		{"http", `SF:%r(GetRequest,8,"AMQP\0\0\t\x01");`, "http"}, // a service Nmap named is never renamed

@@ -7,6 +7,7 @@
 - SSH: one finding per weakness instead of one "weak algorithms" item: weak encryption, CBC mode ciphers, weak MACs, weak key exchange and DSA host keys. Terrapin (CVE-2023-48795) is now decided from the server's algorithms (ChaCha20-Poly1305, or CBC with encrypt-then-MAC, without strict key exchange) and reported as a confirmed finding. The same CVE found by a version match and by a check on the same port is now one finding, named by the check.
 - TLS: one finding per weakness instead of one "TLS Configuration Weaknesses" item per port, as Nessus reports them: SSLv2, SSLv3 (POODLE), TLS 1.0, TLS 1.1, no TLS 1.2/1.3, SWEET32, RC4, NULL, anonymous and export suites, Diffie-Hellman groups of 1024 bits or less (Logjam), expired, not yet valid, expiring and self-signed certificates, weak signature hashes and short RSA keys, each with its CVEs. SWEET32 and Logjam were not detected before. The Go handshake probe now only covers TLS ports Nmap's scripts did not describe, so nothing is reported twice.
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
+- Findings are ordered KEV, then severity, then confidence (previously confidence before severity, which put confirmed informational findings above possible critical ones). The web UI shows times in local time.
 
 ### Added
 - Services the light version scan leaves unnamed (PostgreSQL on a non-standard port) get one pass of Nmap's default version detection, so the checks that key on the service name run on them.
@@ -15,6 +16,10 @@
 - `babylon lab run` dials every expected TCP port before and after the scan; expectations whose service was down are reported as DOWN (not missed) and fail the run.
 - TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
+- TLS: a certificate that does not cover the host name a target was given by is reported as "TLS Certificate Does Not Match the Host Name" (subject alternative names, wildcards; hosts scanned by address are skipped).
+- Services Nmap leaves unnamed are named from exact replies in its fingerprint: Cassandra's CQL error frame and an HTTP status line answering Nmap's HTTP probes (an Express app on a non-standard port now gets the web checks).
+- SSH: servers that still accept protocol version 1, and RSA or DSA host keys shorter than 2048 bits, are reported (from Nmap's default `sshv1` and `ssh-hostkey` scripts; no extra traffic).
+- Web: pages that any site can frame (clickjacking) and login forms served over plain HTTP are reported (with `--allow-active`; one GET of the entry page per web service, redirects followed only on the same service).
 
 ### Fixed
 - chargen detection matched only a stream that starts at "!"; it now accepts any block of the rotating pattern (TCP and UDP).
@@ -26,6 +31,9 @@
 - End-of-life pack findings kept the title of the first scan that saw them ("Unsupported Elasticsearch 1.4.2" on a 6.8.23 server): a changed title of a version-based finding is now kept per scan.
 - The targeted UDP scan now covers chargen (19), WS-Discovery (3702), Ubiquiti discovery (10001) and Memcached (11211): four UDP pack checks could never run.
 - Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
+- Assets named "address:port" (from Nuclei targets without a scheme) no longer appear; existing ones are merged into their host by a database migration. Web UI: offset severity cards, "1 root causes", raw stage names.
+- Merge resolutions on 2026-12-12 had dropped the host-name certificate check from the list of checks that run, the SSH key check's compliance mapping and six changelog lines; all restored, and a test now fails when a check is defined but not registered.
+- SSH protocol 1 was reported twice (pack rule BBL-TCP-0001 from the port-22 banner, and the new `ssh-keys` check from Nmap's `sshv1`); the pack rule is retired.
 
 ## 0.1.2 (2026-12-11)
 

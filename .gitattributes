@@ -1,0 +1,4 @@
+# Changelog entries are independent lines: keep both sides of a merge instead of conflicting.
+# Only local git merges honour this (GitHub's web conflict editor does not): merge main into
+# branches locally, never in the browser.
+CHANGELOG.md merge=union
