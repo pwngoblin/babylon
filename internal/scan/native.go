@@ -48,6 +48,17 @@ func nativeStage(st *store.Store, res *policy.Resolved, packDir string, extraDep
 					hosts = append(hosts, s.Address)
 				}
 			}
+			// Hosts whose only UDP ports gave no reply still get the native UDP probes (TFTP, IKE, NTP, IPMI).
+			udp, err := st.UDPUnanswered(ctx, sc.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, a := range udp {
+				if !seen[a] {
+					seen[a] = true
+					hosts = append(hosts, a)
+				}
+			}
 			return chunkSpecs(hosts, nativeHostsPerJob, "native", nil), nil
 		},
 		Handle: func(ctx context.Context, job store.Job) error {
@@ -65,7 +76,9 @@ func nativeStage(st *store.Store, res *policy.Resolved, packDir string, extraDep
 					}
 				}
 				if env.AssetID == 0 {
-					continue
+					if env.AssetID, err = st.AssetID(bg, addr); err != nil {
+						continue
+					}
 				}
 				if env.KB, err = st.KB(bg, job.ScanID, env.AssetID); err != nil {
 					return err

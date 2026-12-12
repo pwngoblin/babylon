@@ -196,6 +196,7 @@ var titles = map[string]string{
 	"NIST-800-53:IA-3": "Device Identification and Authentication", "NIST-800-53:AU-3": "Content of Audit Records", "NIST-800-53:AC-10": "Concurrent Session Control",
 	"NIST-800-53:AU-4": "Audit Log Storage Capacity", "NIST-800-53:SC-10": "Network Disconnect", "NIST-800-53:SC-4": "Information in Shared System Resources",
 	"NIST-800-53:AC-9": "Previous Logon Notification", "NIST-800-53:SI-4": "System Monitoring",
+	"NIST-800-53:MP-7": "Media Use", "NIST-800-53:AC-18": "Wireless Access",
 	"NIST-800-53:SI-2": "Flaw Remediation", "NIST-800-53:SI-3": "Malicious Code Protection", "NIST-800-53:SI-7": "Software, Firmware, and Information Integrity",
 	"NIST-800-53:SI-16": "Memory Protection",
 	"PCI-DSS-4:1.4.1":   "Network controls between trusted and untrusted networks", "PCI-DSS-4:2.2.1": "Configuration standards are developed and applied",

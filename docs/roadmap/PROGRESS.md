@@ -1,22 +1,26 @@
 # Progress toward a Nessus-class scanner
 
-This is Babylon's own estimate, not a benchmark. Each area has a weight (how much of Nessus's value it is) and a score
-capped by what has actually been measured (rules in [PROGRESS-NOTES.md](PROGRESS-NOTES.md)). The README bar is generated
+This is Babylon's own estimate, not a benchmark, and it answers one question: **how much of what a Nessus user gets
+could Babylon replace today?** Each area has a weight (how much of Nessus's value it is). Its score is the lower of two
+caps (rules in [PROGRESS-NOTES.md](PROGRESS-NOTES.md)): what has actually been measured, and how much of Nessus's
+breadth in that area Babylon covers. Re-scored strictly on 2026-12-11 (69% → 49%): the old scores mostly asked "is
+what we built verified?" and hardly "how much of Nessus does it cover?", and they counted our own lab manifest as an
+independent oracle. The README bar is generated
 from this table by `scripts/progress.py`; do not edit the bar by hand.
 
 | Area | Weight | Done % | Why this score |
 |---|---|---|---|
-| Discovery and fingerprinting (Nmap, services, TLS) | 10 | 90 | Lab-verified; runs in the lab gate. Real-network matrix still missing |
-| Unauthenticated detection (Nuclei, native checks, packs, CPE matching) | 20 | 64 | Lab recall 58/58 with Nuclei fully run, 0 forbidden; 47 of 107 checks have fired on real lab software (was 23), 25 ran but never fired, 35 never ran; 1.4% of version matches undecided. Vulhub baseline (independent ground truth) 13/15; match precision measured on 7 more products (Tomcat, MySQL, Jenkins, ActiveMQ, Elasticsearch above 85% decided). 107 checks vs Nessus's huge plugin count |
-| Credentialed Linux audit (SSH, OSV, hardening) | 15 | 90 | Four distro families checked against their own advisory oracles (Ubuntu, Debian, Alpine, Alma). Same-family oracle only. Opt-in container image audit (dpkg, distroless, apk) verified on a Docker 29 lab host |
-| Credentialed Windows and macOS | 10 | 45 | macOS audit run on one real Mac (patch level and settings cross-checked by hand); Windows is tested against fakes only and has never run for real |
-| Compliance and hardening reports | 8 | 70 | Per-control report for NIST, PCI, ISO (our own mapping); 60 built-in Linux hardening rules in our own words (sysctl, sshd, login.defs, pwquality), verdicts matched root-read values on 2 containers (54/54); NIST base controls with a check 37/300 (12%). Still far from CIS/STIG depth (no file-permission, auditd, PAM or service-level rules beyond the Go ones) |
-| Reporting and export | 8 | 85 | MD, JSON, CSV, HTML, PDF, .nessus export and import, SARIF (validated against the official schema). No email, no tracker integrations |
-| Operations (web UI, schedules, triage, assets, trends, notify) | 8 | 75 | Built and used; credentials in the UI refused on purpose |
-| Databases and network devices | 6 | 60 | PostgreSQL, MySQL, MongoDB, SQL Server and Oracle verified on real servers (lab containers; SQL Server on Linux only); Cisco on sample files; other network vendors not built |
-| Vendor advisories (CSAF) | 4 | 15 | Vendor CNA ranges done; CSAF ingestion not started |
-| Proof, scale and CI | 11 | 63 | Lab gate green on GitHub (15 min with the feed cache), gosec, fuzzing, engine-level scale test to 20,000 hosts, Windows job blocking (pipeline tests still skipped there). No real-host matrix |
+| Discovery and fingerprinting (Nmap, services, TLS) | 10 | 75 | Nmap does the work, and Nessus's discovery is not broader, so breadth is not the limit. Verified on the lab and in the lab gate; UDP run as root on the lab network and agreeing with nmap by hand (#56). Capped at 75: the lab manifest is our own, not an independent oracle, and no real network has been scanned |
+| Unauthenticated detection (Nuclei, native checks, packs, CPE matching) | 20 | 40 | 107 own checks, of which only 48 have ever fired on real software, plus community Nuclei templates and NVD version matching (broad, but banner-based). Nessus has well over 100,000 remote plugins: breadth is the gap. Independent evidence: Vulhub 13/15; version-match precision measured on 7 products. Lab recall 58/58 is against our own manifest |
+| Credentialed Linux audit (SSH, OSV, hardening) | 15 | 70 | Installed packages vs distro advisories, checked against each distro's own tooling on containers (Ubuntu, Debian, Alpine, Alma/Rocky, four holdout images), plus container images (#147). Never run across real servers; no SUSE, Amazon Linux, Oracle Linux or RHEL proper; no third-party application checks beyond lockfiles (Nessus also checks Java, browsers and the like) |
+| Credentialed Windows and macOS | 10 | 30 | Windows has never run on a real host (fakes only), and Windows patch auditing is a large part of why people buy Nessus; no third-party Windows application checks. macOS run on one real Mac (patch level and 9 settings, cross-checked by hand) |
+| Compliance and hardening reports | 8 | 35 | About 120 Linux hardening rules (30 in Go, 91 in our own rule packs), 35 database rules, 15 Windows settings, Cisco rules; per-control reports for NIST, PCI and ISO from our own mapping, verified on lab containers. NIST SP 800-53 base controls with a check: 39 of 300. Nessus ships hundreds of CIS and DISA audit files across operating systems, databases, network gear and cloud |
+| Reporting and export | 8 | 70 | MD, JSON, CSV, HTML, PDF, SARIF (validated against the official schema), .nessus export and import, GitHub issues. The .nessus files are not checked against Tenable's own tools (we have none); no emailed reports; no Jira |
+| Operations (web UI, schedules, triage, assets, trends, notify) | 8 | 50 | Local, single-user web UI with schedules, triage, assets, trends and notifications, used on the lab. Nessus (and Tenable.sc) add users and roles, a credential store, remote scanners and agents; credentials in the UI are refused here on purpose |
+| Databases and network devices | 6 | 40 | PostgreSQL, MySQL, MongoDB, SQL Server (Linux only) and Oracle verified on lab containers. Network devices: Cisco on sample files only; Juniper, Fortinet, Palo Alto and the rest not built. Nessus covers dozens of vendors |
+| Vendor advisories (CSAF) | 4 | 15 | Vendor CNA version ranges used; CSAF ingestion not started |
+| Proof, scale and CI | 11 | 45 | Lab gate green on GitHub, gosec, govulncheck, staticcheck, fuzzing, Windows tests, engine-level scale test to 20,000 hosts. No real-network run and no real-host matrix: everything is lab containers plus one Mac |
 
 <!-- progress:total -->
-**Total: 69%**
+**Total: 49%**
 <!-- progress:total-end -->
