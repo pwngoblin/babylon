@@ -316,3 +316,12 @@ services:
   private-ca-tls:        # modern TLS, full chain, but from a private CA no client trusts: tls-trust
     build: {context: privateca}
     ports: ["127.0.0.1:14444:443"]
+
+  heartbleed:            # OpenSSL 1.0.1f s_server: Heartbleed (CVE-2014-0160) for nse-vulns
+    build: {context: heartbleed}
+    platform: linux/amd64   # jessie has no arm64 image
+    ports: ["127.0.0.1:14445:443"]
+
+  old-jquery:            # a page loading an unversioned jquery.min.js whose banner says 1.12.4: http-page jQuery
+    build: {context: oldjquery}
+    ports: ["127.0.0.1:18087:80"]

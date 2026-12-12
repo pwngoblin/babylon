@@ -17,7 +17,7 @@ scan:
   targets: [127.0.0.1]
   timing: standard   # one address with 60+ services outgrew fast-lan's 8-minute host budget (2026-12-12)
   allow_active: true
-  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005,9200,5601,8983,8888,2375,6000,5900,15432,512,513,514,79,14443,14444"
+  ports: "21,22,69,139,161,389,445,873,1883,2181,3306,4369,5432,5672,8500,11211,12121,12222,13000,16379,18081,18082,18083,27017,12301,12302,12303,12304,12525,12110,12143,8009,18084,53,9042,18085,18086,9090,19093,19100,2379,5984,18088,13001,14646,7,13,19,23,1099,5005,9200,5601,8983,8888,2375,6000,5900,15432,512,513,514,79,14443,14444,14445,18087"
 thresholds:
   min_recall: 1.0   # every measurable expectation must be found: a removed or broken check turns the gate red
   max_forbidden: 0
@@ -44,6 +44,10 @@ expected:
   - {id: dvwa-clickjacking, port: 18083, title: "Clickjacking", min_confidence: firm, needs: allow-active, note: "no X-Frame-Options or frame-ancestors"}
   - {id: dvwa-cookie-httponly, port: 18083, title: "Session Cookies Not Marked HttpOnly", min_confidence: firm, note: "PHPSESSID without HttpOnly (http-cookie-flags output in the 2026-12-12 lab DB)"}
   - {id: solr-internal-ip, port: 8983, title: "Internal IP Disclosure", min_confidence: confirmed, note: "answers a Host-less HTTP/1.0 request with its container address (http-internal-ip-disclosure in the 2026-12-12 lab DB)"}
+  - {id: heartbleed, port: 14445, cve: CVE-2014-0160, min_confidence: confirmed, note: "OpenSSL 1.0.1f s_server; Nmap's ssl-heartbleed verdict (nse-vulns)"}
+  - {id: heartbleed-ccs, port: 14445, cve: CVE-2014-0224, min_confidence: confirmed, note: "1.0.1f also predates the CCS injection fix (1.0.1h); Nmap's ssl-ccs-injection verdict"}
+  - {id: heartbleed-freak, port: 14445, cve: CVE-2015-0204, min_confidence: firm, note: "1.0.1f still has export suites (jessie's 1.0.1t compiled them out, so weak-tls cannot show FREAK)"}
+  - {id: old-jquery, port: 18087, title: "jQuery 1.12.4 < 3.5.0", min_confidence: firm, needs: allow-active, note: "version read by fetching the page's unversioned js/jquery.min.js (one same-service GET)"}
   # ---- misconfiguration (native checks and NSE) ----
   # ---- mail, Tomcat and DNS services added 2026-12-02 (each verified by hand and by a real scan before it was listed) ----
   - {id: smtp-vrfy, port: 12525, title: "answers VRFY", min_confidence: confirmed}
