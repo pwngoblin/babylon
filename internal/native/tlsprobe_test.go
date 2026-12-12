@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"babylon/internal/store"
 )
 
 func testCert(t *testing.T, notAfter time.Time) tls.Certificate {
@@ -59,16 +61,18 @@ func TestTLSProbeOldProtocols(t *testing.T) {
 	if !ok || strings.Join(f.Versions, ",") != "TLS 1.0,TLS 1.1,TLS 1.2" {
 		t.Fatalf("versions: %+v ok=%v", f.Versions, ok)
 	}
-	got := tlsFindings(443, f, time.Now())
-	if len(got) != 1 || !strings.Contains(got[0].Title, "Deprecated TLS") {
-		t.Errorf("got %s", titles(got))
+	got := titles(tlsFindings(443, f, time.Now()))
+	if !strings.Contains(got, "TLS Version 1.0 Protocol Enabled") || !strings.Contains(got, "TLS Version 1.1 Protocol Enabled") ||
+		strings.Contains(got, "No Modern") {
+		t.Errorf("got %s", got)
 	}
 }
 
 func TestTLSProbeModernServerIsClean(t *testing.T) {
 	addr := tlsServer(t, tls.VersionTLS12, tls.VersionTLS13, testCert(t, time.Now().Add(365*24*time.Hour)))
 	f, _ := probeTLS(addr)
-	if got := tlsFindings(443, f, time.Now()); len(got) != 0 {
+	// The test certificate signs itself: that is the only finding.
+	if got := tlsFindings(443, f, time.Now()); len(got) != 1 || got[0].Key != "self-signed" {
 		t.Errorf("modern config flagged: %s", titles(got))
 	}
 }
@@ -76,16 +80,21 @@ func TestTLSProbeModernServerIsClean(t *testing.T) {
 func TestTLSProbeExpiringSoon(t *testing.T) {
 	addr := tlsServer(t, tls.VersionTLS12, tls.VersionTLS13, testCert(t, time.Now().Add(10*24*time.Hour)))
 	f, _ := probeTLS(addr)
-	got := tlsFindings(443, f, time.Now())
-	if len(got) != 1 || !strings.Contains(got[0].Title, "Expires Soon") || !strings.Contains(got[0].Evidence, "days") {
-		t.Errorf("got %s", titles(got))
+	var soon *Finding
+	for _, g := range tlsFindings(443, f, time.Now()) {
+		if g.Key == "cert-expiring" {
+			soon = &g
+		}
+	}
+	if soon == nil || !strings.Contains(soon.Evidence, "days") {
+		t.Errorf("no expiring-soon finding")
 	}
 }
 
 func TestTLSFindingsWeakFacts(t *testing.T) {
 	c := &x509.Certificate{SignatureAlgorithm: x509.SHA1WithRSA, NotAfter: time.Now().Add(400 * 24 * time.Hour)}
 	got := tlsFindings(443, TLSFacts{Versions: []string{"TLS 1.0"}, Cert: c}, time.Now())
-	want := []string{"Deprecated TLS", "No Modern TLS", "Weak Hash"}
+	want := []string{"TLS Version 1.0 Protocol Enabled", "No Modern TLS", "Weak Hash"}
 	for _, w := range want {
 		if !strings.Contains(titles(got), w) {
 			t.Errorf("missing %q in %s", w, titles(got))
@@ -97,5 +106,15 @@ func TestTLSProbeNotTLS(t *testing.T) {
 	addr := serveTCP(t, func(c net.Conn) { c.Write([]byte("SSH-2.0-test\r\n")) })
 	if _, ok := probeTLS(addr.String()); ok {
 		t.Error("a non-TLS service must not yield facts")
+	}
+}
+
+// A port Nmap's TLS scripts described is reported by tls-weakness; probing it again would report everything twice.
+func TestTLSProbeSkipsPortsNmapDescribed(t *testing.T) {
+	e := &Env{Services: []store.ServiceInfo{{Port: 443, Proto: "tcp", Name: "https"}, {Port: 8443, Proto: "tcp", Name: "https-alt"}},
+		TLS: []store.TLSRow{{Port: 443, Proto: "tcp", Subject: "commonName=a"}}}
+	got := tlsServices(e)
+	if len(got) != 1 || got[0].Port != 8443 {
+		t.Fatalf("got %+v", got)
 	}
 }

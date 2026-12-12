@@ -240,36 +240,39 @@ func TestConfidenceFollowsTheLatestScan(t *testing.T) {
 	}
 }
 
-// A version-based pack finding names the version only in its title (no Version field): a later scan that sees another
-// version must show its own title, not the first scan's.
-func TestVersionTitleWithoutVersionFieldFollowsTheScan(t *testing.T) {
+// A grouped finding's CVE list follows the latest scan too: CVEs a newer scan no longer reports (corrected advisory
+// data or matcher) leave it, and reports within one scan add up.
+func TestGroupedCVEListFollowsTheLatestScan(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	a, _ := s.CreateScan(ctx, "a", "basic", []string{"x"}, map[string]any{})
 	b, _ := s.CreateScan(ctx, "b", "basic", []string{"x"}, map[string]any{})
-	fp := correlate.Fingerprint("10.0.0.5", 9200, "tcp", nil, "pack:BBL-EOL-0007")
-	rec := func(scan int64, title string) {
+	fp := correlate.Fingerprint("10.0.0.5", 8080, "tcp", nil, "distro-revision:nginx:1.22.1")
+	rec := func(scan int64, cves ...string) {
 		t.Helper()
-		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Port: 9200, Proto: "tcp",
-			Title: title, Severity: "high", Confidence: model.ConfFirm, Detection: "version", Engine: "pack",
-			EngineRef: "BBL-EOL-0007"}); err != nil {
+		if err := s.RecordFinding(ctx, scan, model.Finding{Fingerprint: fp, Address: "10.0.0.5", Port: 8080, Proto: "tcp",
+			Title: "nginx 1.22.1: CVEs fixed in package updates", Severity: "medium", CVEs: cves, Confidence: model.ConfTentative,
+			Detection: "version", Engine: "banner-advisory", EngineRef: "distro-revision:nginx"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	title := func(scan int64) string {
+	cves := func(scan int64) []string {
 		t.Helper()
 		rows, _ := s.ListFindings(ctx, scan, "")
 		if len(rows) != 1 {
 			t.Fatalf("rows=%+v", rows)
 		}
-		return rows[0].Title
+		return rows[0].CVEs
 	}
-	rec(a, "Unsupported Elasticsearch 1.4.2")
-	rec(b, "Unsupported Elasticsearch 6.8.23")
-	if got := title(b); got != "Unsupported Elasticsearch 6.8.23" {
-		t.Fatalf("scan b shows %q", got)
+	rec(a, "CVE-2022-41741", "CVE-2023-44487", "CVE-2024-7347")
+	rec(b, "CVE-2023-44487", "CVE-2024-7347") // the newer scan no longer reports CVE-2022-41741
+	if got := cves(b); len(got) != 2 {
+		t.Fatalf("stale CVE kept: %v", got)
 	}
-	if got := title(a); got != "Unsupported Elasticsearch 1.4.2" {
-		t.Fatalf("scan a shows %q", got)
+	rec(b, "CVE-2025-0001") // a second report in the same scan adds
+	if got := cves(b); len(got) != 3 {
+		t.Fatalf("same-scan reports must add up: %v", got)
 	}
 }
+
+// A version-based pack finding names the version only in its title (no Version field): a later scan that sees another

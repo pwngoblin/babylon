@@ -296,20 +296,24 @@ func ScriptKey(port int, proto, script string) string {
 
 // TLSRow is stored TLS information for one service.
 type TLSRow struct {
-	Port     int
-	Proto    string
-	Subject  string
-	Issuer   string
-	NotAfter string
-	KeyType  string
-	KeyBits  int
-	Weak     []string
+	Port      int
+	Proto     string
+	Subject   string
+	Issuer    string
+	NotBefore string
+	NotAfter  string
+	SigAlgo   string
+	KeyType   string
+	KeyBits   int
+	Weak      []string
+	Protocols []model.TLSProtocol // every protocol and cipher ssl-enum-ciphers saw
 }
 
 // TLSForAsset returns TLS details for an asset's services in a scan.
 func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT v.port, v.proto, COALESCE(t.subject,''), COALESCE(t.issuer,''), COALESCE(t.not_after,''),
-		COALESCE(t.key_type,''), COALESCE(t.key_bits,0), COALESCE(t.weak_json,'[]')
+	rows, err := s.DB.QueryContext(ctx, `SELECT v.port, v.proto, COALESCE(t.subject,''), COALESCE(t.issuer,''), COALESCE(t.not_before,''),
+		COALESCE(t.not_after,''), COALESCE(t.sig_algo,''), COALESCE(t.key_type,''), COALESCE(t.key_bits,0), COALESCE(t.weak_json,'[]'),
+		COALESCE(t.protocols_json,'[]')
 		FROM tls_info t JOIN service v ON v.id=t.service_id WHERE v.scan_id=? AND v.asset_id=? ORDER BY v.port`, scanID, assetID)
 	if err != nil {
 		return nil, err
@@ -318,11 +322,13 @@ func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRo
 	var out []TLSRow
 	for rows.Next() {
 		var r TLSRow
-		var weak string
-		if err := rows.Scan(&r.Port, &r.Proto, &r.Subject, &r.Issuer, &r.NotAfter, &r.KeyType, &r.KeyBits, &weak); err != nil {
+		var weak, protos string
+		if err := rows.Scan(&r.Port, &r.Proto, &r.Subject, &r.Issuer, &r.NotBefore, &r.NotAfter, &r.SigAlgo, &r.KeyType, &r.KeyBits,
+			&weak, &protos); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(weak), &r.Weak)
+		_ = json.Unmarshal([]byte(protos), &r.Protocols)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -335,6 +341,37 @@ func (s *Store) SetServiceVersion(ctx context.Context, scanID, assetID int64, po
 	return s.W.Do(ctx, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE service SET product=?, version=?, cpes=? WHERE scan_id=? AND asset_id=? AND port=? AND proto=?`,
 			nullable(product), nullable(version), string(b), scanID, assetID, port, proto)
+		return err
+	})
+}
+
+// UDPUnanswered returns the hosts that have UDP ports nmap could only call open|filtered (no reply). Native UDP
+// probes speak the protocol themselves (TFTP answers from a new source port, which nmap's version scan never sees),
+// so such hosts still get them even when nothing on the host is plainly open.
+func (s *Store) UDPUnanswered(ctx context.Context, scanID int64) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT a.address FROM service v JOIN asset a ON a.id=v.asset_id
+		WHERE v.scan_id=? AND v.proto='udp' AND v.state='open|filtered' ORDER BY a.id`, scanID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ConfirmUDPOpen records that a UDP port answered a protocol probe: an open|filtered (or missing) row becomes open.
+func (s *Store) ConfirmUDPOpen(ctx context.Context, scanID, assetID int64, port int, name string) error {
+	return s.W.Do(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO service(scan_id, asset_id, port, proto, state, name) VALUES(?,?,?,'udp','open',?)
+			ON CONFLICT(scan_id, asset_id, port, proto) DO UPDATE SET state='open', name=COALESCE(service.name, excluded.name)`,
+			scanID, assetID, port, nullable(name))
 		return err
 	})
 }

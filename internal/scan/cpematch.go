@@ -83,6 +83,10 @@ func matchHost(ctx context.Context, st *store.Store, scanID int64, addr string, 
 			// Apache/nginx "(Ubuntu)" or "(Debian)": the release's advisory data settles most CVEs without the revision.
 			fs, handled, err = distroTagFindings(ctx, st, s)
 		}
+		if err == nil && !handled {
+			// Untagged Apache/nginx (Debian's nginx sends no tag) on a host whose SSH banner names the distribution.
+			fs, handled, err = inferredTagFindings(ctx, st, s, all)
+		}
 		if err != nil {
 			return err
 		} else if handled {
@@ -211,6 +215,19 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 	checked := 0
 	var web []webMatch
 	prefix := "Web/" + addr + ":"
+	// Ports whose untagged Apache/nginx was answered from the host's distribution data (inferredTagFindings).
+	inferredBase := map[int]bool{}
+	if distro, _ := hostDistro(all, addr); distro != "" {
+		for _, s := range all {
+			if s.Address == addr && inferable(s) {
+				rels, err := tagReleases(ctx, st, distro, tagSource[strings.ToLower(strings.TrimSpace(s.Product))], strings.TrimSpace(s.Version), true)
+				if err != nil {
+					return 0, err
+				}
+				inferredBase[s.Port] = len(rels) > 0
+			}
+		}
+	}
 	for key, raw := range kb {
 		if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, "/cpe") {
 			continue
@@ -233,7 +250,7 @@ func matchWebTech(ctx context.Context, st *store.Store, scanID int64, addr strin
 			parsed, ok := intel.ParseCPE(c)
 			// A distribution-tagged Apache/nginx is matched on the service itself (distroTagFindings, or upstream matching
 			// when the distribution's data has nothing): web detection seeing the same server adds nothing but guesses.
-			if !ok || parsed.Version == "" || (distroTagged(base) && tagServerCPE[parsed.Product]) {
+			if !ok || parsed.Version == "" || (tagServerCPE[parsed.Product] && (distroTagged(base) || inferredBase[port])) {
 				continue
 			}
 			if parsed.Product == "php" {

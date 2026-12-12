@@ -104,7 +104,7 @@ func buildReleases(ctx context.Context, st *store.Store, b pkgBuild) ([]audit.OS
 	if b.release != "" {
 		ecos = []string{b.distro + ":" + b.release}
 	} else {
-		rels, err := tagReleases(ctx, st, b.distro, b.src, b.upstream)
+		rels, err := tagReleases(ctx, st, b.distro, b.src, b.upstream, false)
 		if err != nil {
 			return nil, err
 		}

@@ -2,11 +2,26 @@
 
 ## Unreleased
 
+### Changed
+- TLS: one finding per weakness instead of one "TLS Configuration Weaknesses" item per port, as Nessus reports them: SSLv2, SSLv3 (POODLE), TLS 1.0, TLS 1.1, no TLS 1.2/1.3, SWEET32, RC4, NULL, anonymous and export suites, Diffie-Hellman groups of 1024 bits or less (Logjam), expired, not yet valid, expiring and self-signed certificates, weak signature hashes and short RSA keys, each with its CVEs. SWEET32 and Logjam were not detected before. The Go handshake probe now only covers TLS ports Nmap's scripts did not describe, so nothing is reported twice.
+
+### Added
+- Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
+
 ### Fixed
 - **Scope:** the full unauthenticated template's Nmap script selection `(default or safe)` included broadcast scripts, which send to the local network segment whatever the targets are: a lab scan of 127.0.0.1 reached WS-Discovery devices on the LAN. `broadcast` is now a denied category, subtracted from every category expression.
 - A host Nmap abandons at its host timeout comes back with no ports. It was stored as a host with every service closed and the scan reported "completed" (the lab scored 0%, and a diff would have shown every earlier finding as resolved). It is no longer stored, and the port scan job fails with a message, so the scan is "partial".
 - End-of-life pack findings kept the title of the first scan that saw them ("Unsupported Elasticsearch 1.4.2" on a 6.8.23 server): a changed title of a version-based finding is now kept per scan.
 - The targeted UDP scan now covers chargen (19), WS-Discovery (3702), Ubiquiti discovery (10001) and Memcached (11211): four UDP pack checks could never run.
+- Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
+
+## 0.1.2 (2026-12-11)
+
+### Changed
+- Progress toward replacing Nessus re-scored strictly: 49% (was 69%). Each area's score is now also capped by how much of Nessus's breadth it covers, and our own lab manifest no longer counts as an independent oracle (docs/roadmap/PROGRESS.md, PROGRESS-NOTES.md).
+
+### Fixed
+- UDP: hosts whose UDP ports only reach open|filtered still get the native UDP probes (TFTP always answers from a new port, so nmap never calls it open); a probe that gets an answer marks its port open; the CLI summary no longer lists open|filtered ports as services and shows the UDP stage. The lab TFTP server now really listens on 69 (#56).
 - Safety: Nuclei templates that write to a shared cache never run: the tags `poisoning` and `cache-poisoning` are denied, and six templates tagged only `cache` (generic and Next.js cache poisoning, the Varnish PURGE) are denied by id, in the index and again with `-exclude-id` (#150).
 - Nuclei: one template that never finishes against one server no longer ends the job. Isolating it in a full batch takes about eight halvings, and the 5-minute stall budget ran out one halving early, dropping every later template; the budget now fits a full bisection and resets once the culprit is found.
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).
@@ -23,6 +38,7 @@
 - Apache and nginx banners that name Debian or Ubuntu ("Apache/2.4.52 (Ubuntu)") are matched against that release's own advisory data instead of upstream NVD ranges: CVEs fixed in a later upstream version are firm, CVEs fixed in a package update of the same upstream version become one tentative finding naming the package version to check for, and CVEs the release never had are dropped. On a fully updated Ubuntu 22.04 that is 2 findings instead of 90 guesses; on a 2023 Debian 12 Apache it is exactly the credentialed scan's 72 CVEs (#72).
 - Lab: 12 more real-software services for the pack and API checks (Apache status/info/WebDAV, nginx status and Basic auth, Prometheus, Alertmanager, node_exporter, etcd, CouchDB 2.3, Traefik, Grafana anonymous, Nomad, xinetd echo/daytime/chargen/telnet, Java RMI and JDWP); 19 manifest expectations. Oracle and SQL Server lab containers moved to the `audit` compose profile.
 - 60 built-in Linux hardening audit rules in Babylon's own words (kernel and network sysctl, effective sshd settings, login.defs, pwquality), each fixture-tested and mapped to NIST SP 800-53; kernel settings are read from /proc/sys, so hosts without the sysctl tool are audited too (#91).
+- 31 more built-in hardening rules (#91): unneeded services enabled at boot (systemd unit list), auditd and AppArmor enabled, /dev/shm, /tmp, /var/tmp and /home mount options, and PAM (lockout after failed logins, empty passwords, pwquality and password history in the stack). New declarative sources `unit`, `mount` and `pam`; the PAM stack files are read with one more fixed `cat`.
 - Precision oracle: reads more CVE phrasings ("4.x.x before", product names inside ranges and lists, "onwards", unfixed in-between branches) and has a `--self-test` run in CI; measured on seven more products from the Vulhub baseline (#77).
 - Credentialed scans can audit the host's local container images (`--audit-images`): each image's dpkg, distroless or apk package database is read from `docker image save` in memory, without starting a container, and matched against the distribution's advisories; findings name the image and the running containers that use it (#147).
 - Credentialed Oracle audit (OR-001..007: network encryption not required, default passwords, PUBLIC EXECUTE on UTL_* packages, weak DEFAULT profile, DBA grantees, no unified audit policy, remote OS authentication); encryption is probed with a random user before any real credential is sent; verified on lab Oracle Database 23 Free.

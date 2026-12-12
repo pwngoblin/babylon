@@ -114,6 +114,9 @@ services:
 
   tftp-open:             # TFTP server (no authentication by design)
     image: kalaksi/tftpd
+    # The image listens on 1069 by default; the probe (and the world) uses 69. Until 2026-12-11 this mapped 69 to a port
+    # nothing listened on, so the lab never had a TFTP server (#56).
+    environment: {TFTPD_BIND_ADDRESS: "0.0.0.0:69"}
     ports: ["127.0.0.1:69:69/udp"]
 
   snmp-public:           # SNMP v2c, community "public"
@@ -185,6 +188,14 @@ services:
     image: tomcat:8.5.50-jdk8
     platform: linux/amd64   # this old tag has no arm64 build; Docker runs it emulated
     ports: ["127.0.0.1:18084:8080", "127.0.0.1:8009:8009"]
+
+  systemd-host:          # Ubuntu 22.04 booted with systemd: the service-enablement rules (LNX-SVC-*) need a real unit list
+    build: {context: systemd}
+    privileged: true     # systemd as PID 1 needs it; local lab only
+    cgroup: host
+    volumes: ["/sys/fs/cgroup:/sys/fs/cgroup:rw"]
+    tmpfs: ["/run", "/run/lock"]
+    ports: ["127.0.0.1:12361:22"]
 
   mail-plain:            # Postfix + Dovecot with no TLS and VRFY enabled: BBL-TCP-0002/0008/0009/0010
     build: {context: mail}
@@ -294,3 +305,7 @@ services:
     image: postgres:13
     environment: {POSTGRES_PASSWORD: labpass123}
     ports: ["127.0.0.1:15432:5432"]
+  weak-tls:              # SSLv3, TLS 1.0/1.1, RC4, 3DES, NULL and anonymous suites, DH 1024, self-signed SHA-1 RSA-1024
+    build: {context: weaktls}
+    platform: linux/amd64   # jessie has no arm64 image
+    ports: ["127.0.0.1:14443:443"]

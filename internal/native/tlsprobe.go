@@ -3,9 +3,7 @@ package native
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"fmt"
 	"net"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -61,64 +59,35 @@ func weakSigAlg(a x509.SignatureAlgorithm) bool {
 
 // tlsFindings turns probe facts into findings. now is injectable for tests.
 func tlsFindings(port int, f TLSFacts, now time.Time) []Finding {
-	var out []Finding
-	mk := func(title, sev, syn, desc, fix, ev string) {
-		out = append(out, Finding{Port: port, Proto: "tcp", Title: title, Severity: sev, Synopsis: syn, Description: desc, Remediation: fix, Evidence: ev})
-	}
-	has := func(n string) bool {
-		for _, v := range f.Versions {
-			if v == n {
-				return true
-			}
-		}
-		return false
-	}
-	if has("TLS 1.0") || has("TLS 1.1") {
-		mk("Deprecated TLS Protocol Versions Enabled", "medium",
-			"The server still negotiates TLS 1.0 or 1.1.",
-			"TLS 1.0 and 1.1 were deprecated by RFC 8996 and fail PCI DSS. They rely on weak constructions and expose clients to downgrade and decryption attacks.",
-			"Disable TLS 1.0 and 1.1; allow TLS 1.2 and 1.3 only.",
-			"accepted: "+strings.Join(f.Versions, ", "))
-	}
-	if !has("TLS 1.2") && !has("TLS 1.3") {
-		mk("No Modern TLS Version Supported", "high",
-			"The server does not offer TLS 1.2 or 1.3.",
-			"Current browsers and clients refuse older protocol versions, and the connection offers weak protection.",
-			"Enable TLS 1.2 and 1.3.", "accepted: "+strings.Join(f.Versions, ", "))
+	v := tlsView{}
+	for _, name := range f.Versions {
+		v.Versions = append(v.Versions, "TLSv"+strings.TrimPrefix(name, "TLS ")) // "TLS 1.0" -> Nmap's "TLSv1.0"
 	}
 	if c := f.Cert; c != nil {
-		subject := c.Subject.CommonName
-		if now.Before(c.NotAfter) && c.NotAfter.Sub(now) < 30*24*time.Hour {
-			days := int(c.NotAfter.Sub(now).Hours() / 24)
-			mk("TLS Certificate Expires Soon", "low",
-				"The server certificate expires within 30 days.",
-				"When the certificate expires, clients will show security errors or refuse to connect.",
-				"Renew the certificate and automate renewal (for example ACME).",
-				fmt.Sprintf("subject %q expires %s (%d days)", subject, c.NotAfter.Format("2006-01-02"), days))
-		}
+		v.Subject, v.Issuer = c.Subject.String(), c.Issuer.String()
+		v.NotBefore, v.NotAfter = c.NotBefore, c.NotAfter
 		if weakSigAlg(c.SignatureAlgorithm) {
-			mk("TLS Certificate Signed With a Weak Hash", "medium",
-				"The certificate signature uses MD5 or SHA-1.",
-				"Collision attacks make SHA-1 and MD5 signatures forgeable; browsers reject such certificates.",
-				"Reissue the certificate with SHA-256 or stronger.",
-				fmt.Sprintf("subject %q signature algorithm %s", subject, c.SignatureAlgorithm))
+			v.SigAlgo = c.SignatureAlgorithm.String()
 		}
-		if k, ok := c.PublicKey.(interface{ Size() int }); ok && c.PublicKeyAlgorithm == x509.RSA && k.Size()*8 < 2048 {
-			mk("TLS Certificate Uses a Short RSA Key", "medium",
-				"The certificate public key is shorter than 2048 bits.",
-				"RSA keys under 2048 bits can be factored with feasible resources.",
-				"Reissue with an RSA key of at least 2048 bits or an ECDSA P-256 key.",
-				fmt.Sprintf("subject %q RSA %d bits", subject, k.Size()*8))
+		if k, ok := c.PublicKey.(interface{ Size() int }); ok && c.PublicKeyAlgorithm == x509.RSA {
+			v.KeyType, v.KeyBits = "rsa", k.Size()*8
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Title < out[j].Title })
-	return out
+	return tlsIssueFindings(port, "tcp", v, now)
 }
 
+// tlsServices lists TLS ports Nmap's scripts did not describe: tls-weakness reports those from Nmap's richer data, and
+// probing them again would report every weakness twice.
 func tlsServices(e *Env) []store.ServiceInfo {
+	described := map[int]bool{}
+	for _, t := range e.TLS {
+		if t.Proto == "tcp" && (len(t.Protocols) > 0 || t.Subject != "") {
+			described[t.Port] = true
+		}
+	}
 	var out []store.ServiceInfo
 	for _, s := range e.Services {
-		if s.Proto != "tcp" {
+		if s.Proto != "tcp" || described[s.Port] {
 			continue
 		}
 		n := strings.ToLower(s.Name)
