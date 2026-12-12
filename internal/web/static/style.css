@@ -1,16 +1,10 @@
 :root {
-  --bg: #f5f6f8; --surface: #ffffff; --text: #1b2330; --muted: #5b6678; --border: #d9dde4;
-  --accent: #1d4ed8; --accent-text: #ffffff; --danger: #b42318;
-  --sev-critical: #7a0c1a; --sev-high: #b42318; --sev-medium: #b54708; --sev-low: #1d4ed8; --sev-info: #475467;
-  --ok: #067647; --warn: #b54708; --radius: 8px;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f141b; --surface: #171e28; --text: #e6e9ef; --muted: #9aa5b5; --border: #2a3342;
-    --accent: #6b9bff; --accent-text: #0b1220; --danger: #ff8a80;
-    --sev-critical: #ff6b81; --sev-high: #ff8a80; --sev-medium: #ffb066; --sev-low: #7fb0ff; --sev-info: #a3adbd;
-    --ok: #5ed39a; --warn: #ffb066;
-  }
+  /* OLED dark only: true black page, near-black surfaces, so unlit pixels stay off. */
+  color-scheme: dark;
+  --bg: #000000; --surface: #0a0a0a; --text: #e8eaed; --muted: #9aa0a6; --border: #2a2a2a;
+  --accent: #7aa7ff; --accent-text: #000000; --danger: #ff7b72;
+  --sev-critical: #ff5c7a; --sev-high: #ff7b72; --sev-medium: #ffa94d; --sev-low: #74a8ff; --sev-info: #8b949e;
+  --ok: #56d364; --warn: #ffa94d; --radius: 8px;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -50,10 +44,9 @@ label.inline { display: flex; gap: 8px; align-items: flex-start; font-weight: 40
 .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
 .s-completed { color: var(--ok); } .s-running { color: var(--accent); } .s-pending { color: var(--muted); }
 .s-partial { color: var(--warn); } .s-failed { color: var(--danger); } .s-cancelled { color: var(--muted); }
-.sev { display: inline-block; min-width: 64px; text-align: center; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #fff; text-transform: uppercase; }
+.sev { display: inline-block; min-width: 64px; text-align: center; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #000; text-transform: uppercase; }
 .sev-critical { background: var(--sev-critical); } .sev-high { background: var(--sev-high); } .sev-medium { background: var(--sev-medium); }
 .sev-low { background: var(--sev-low); } .sev-info { background: var(--sev-info); }
-@media (prefers-color-scheme: dark) { .sev { color: #0b1220; } }
 .count { text-align: center; padding: 12px 8px; }
 .count .n { font-size: 28px; font-weight: 700; line-height: 1.1; }
 .count .l { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
@@ -79,12 +72,12 @@ pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px
 .muted { color: var(--muted); }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20; }
-#toast .t { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); margin-top: 8px; }
+#toast .t { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; box-shadow: 0 4px 16px rgba(255,255,255,.08); margin-top: 8px; }
 @media (max-width: 640px) { .topbar { padding: 0 12px; gap: 8px; } th, td { padding: 8px; } }
 
 .sortbtn { all: unset; cursor: pointer; text-transform: inherit; letter-spacing: inherit; } .sortbtn:hover, .sortbtn:focus-visible { color: var(--fg, inherit); text-decoration: underline; }
 
-pre.log { max-height: 320px; overflow: auto; background: #0f172a; color: #e2e8f0; margin: 10px 0 0; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
+pre.log { max-height: 320px; overflow: auto; background: #000; color: var(--text); border: 1px solid var(--border); margin: 10px 0 0; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; }
 .progress.indeterminate > span { width: 35%; animation: slide 1.4s ease-in-out infinite alternate; }
 @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
 @media (prefers-reduced-motion: reduce) { .progress.indeterminate > span { animation: none; width: 100%; opacity: .5; } }
