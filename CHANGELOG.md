@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Findings are ordered KEV, then severity, then confidence (previously confidence before severity, which put confirmed informational findings above possible critical ones). The web UI shows times in local time.
 - SSH: one finding per weakness instead of one "weak algorithms" item: weak encryption, CBC mode ciphers, weak MACs, weak key exchange and DSA host keys. Terrapin (CVE-2023-48795) is now decided from the server's algorithms (ChaCha20-Poly1305, or CBC with encrypt-then-MAC, without strict key exchange) and reported as a confirmed finding. The same CVE found by a version match and by a check on the same port is now one finding, named by the check.
 - TLS: one finding per weakness instead of one "TLS Configuration Weaknesses" item per port, as Nessus reports them: SSLv2, SSLv3 (POODLE), TLS 1.0, TLS 1.1, no TLS 1.2/1.3, SWEET32, RC4, NULL, anonymous and export suites, Diffie-Hellman groups of 1024 bits or less (Logjam), expired, not yet valid, expiring and self-signed certificates, weak signature hashes and short RSA keys, each with its CVEs. SWEET32 and Logjam were not detected before. The Go handshake probe now only covers TLS ports Nmap's scripts did not describe, so nothing is reported twice.
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
@@ -11,6 +12,7 @@
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
 ### Fixed
+- Assets named "address:port" (from Nuclei targets without a scheme) no longer appear; existing ones are merged into their host by a database migration. Web UI: offset severity cards, "1 root causes", raw stage names.
 - Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
 
 ## 0.1.2 (2026-12-11)
