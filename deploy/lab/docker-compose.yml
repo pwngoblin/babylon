@@ -270,3 +270,7 @@ services:
     build: {context: weaktls}
     platform: linux/amd64   # jessie has no arm64 image
     ports: ["127.0.0.1:14443:443"]
+
+  private-ca-tls:        # modern TLS, full chain, but from a private CA no client trusts: tls-trust
+    build: {context: privateca}
+    ports: ["127.0.0.1:14444:443"]

@@ -200,7 +200,7 @@ func infraChecks() []Check {
 	for _, p := range infraAPIProbes {
 		out = append(out, probeCheck(p))
 	}
-	out = append(out, snmpProbe, tlsProbe, mysqlProbe, postgresProbe)
+	out = append(out, snmpProbe, tlsProbe, tlsTrust, mysqlProbe, postgresProbe)
 	out = append(out, protoChecks()...)
 	return append(out,
 		tcpCheck("mqtt-anonymous", "MQTT broker allows anonymous clients", []int{1883}, mqttRun),
