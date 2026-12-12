@@ -78,7 +78,7 @@ var builtin = map[string][]string{
 	"redis-unauth": {"AC-3"}, "rsync-modules-open": {"AC-3"}, "smb-ms17-010": {"SI-2"}, "smb-signing": {"SC-8"},
 	"smbv1": {"CM-7", "SC-8"}, "smb-guest-access": {"AC-3", "AC-14"}, "snmp-public": {"AC-3", "PCI-DSS-4:2.2.2"}, "snmp-public-probe": {"AC-3", "PCI-DSS-4:2.2.2"},
 	"solr-admin-open": {"AC-3"}, "ssh-weak-algorithms": {"SC-13", "SC-8"}, "telnet-service": {"CM-7", "SC-8"},
-	"tftp-open": {"AC-3", "CM-7"}, "tls-probe": {"SC-8", "SC-13"}, "tls-trust": {"SC-8", "SC-17"}, "tls-weakness": {"SC-8", "SC-13"},
+	"tftp-open": {"AC-3", "CM-7"}, "tls-probe": {"SC-8", "SC-13"}, "tls-hostname": {"SC-8", "SC-17"}, "tls-trust": {"SC-8", "SC-17"}, "tls-weakness": {"SC-8", "SC-13"},
 	"vnc-no-auth": {"IA-2", "AC-3"}, "windows-eol": {"SA-22", "SI-2"}, "winrm-http": {"SC-8"},
 	"x11-open": {"AC-3"}, "yarn-rm-open": {"AC-3"}, "zookeeper-open": {"AC-3"},
 	// patch and version audits

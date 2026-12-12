@@ -8,6 +8,7 @@
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
 
 ### Added
+- TLS: a certificate that does not cover the host name a target was given by is reported as "TLS Certificate Does Not Match the Host Name" (subject alternative names, wildcards; hosts scanned by address are skipped).
 - TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
