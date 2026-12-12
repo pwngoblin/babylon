@@ -9,7 +9,7 @@
 - The same CVE found by a version match and by a check on the same port is one finding, named by the check (Terrapin was reported twice on OpenSSH 8.4).
 
 ### Added
-- Services Nmap leaves unnamed are named from exact replies in its fingerprint: Cassandra's CQL error frame and an HTTP status line answering Nmap's HTTP probes (an Express app on a non-standard port now gets the web checks).
+- SSH: servers that still accept protocol version 1, and RSA or DSA host keys shorter than 2048 bits, are reported (from Nmap's default `sshv1` and `ssh-hostkey` scripts; no extra traffic).
 - TLS: certificates whose chain does not lead to a trusted authority (a private CA, or a missing intermediate) are reported as "TLS Certificate Cannot Be Trusted" (with `--allow-active`; one handshake per TLS port, verified against the system trust store).
 - Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 
