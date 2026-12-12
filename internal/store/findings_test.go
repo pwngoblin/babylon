@@ -309,3 +309,32 @@ func TestConfigCheckNamesTheCVEFindingAVersionMatchFoundFirst(t *testing.T) {
 }
 
 // A version-based pack finding names the version only in its title (no Version field): a later scan that sees another
+
+// A non-CVE issue that a Nuclei template reported first and Babylon's own check reported too (one canonical
+// fingerprint) is named by the check, and stays so when the template reports it again.
+func TestNativeTextWinsOverTemplateOnMergedFinding(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	a, _ := s.CreateScan(ctx, "a", "full_unauth", []string{"x"}, map[string]any{})
+	fp := correlate.Fingerprint("10.0.0.5", 13001, "tcp", nil, correlate.CheckKey("native", "BBL-HTTP-0025"))
+	rec := func(f model.Finding) {
+		t.Helper()
+		f.Fingerprint, f.Address, f.Port, f.Proto = fp, "10.0.0.5", 13001, "tcp"
+		if err := s.RecordFinding(ctx, a, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tmpl := model.Finding{Title: "Grafana Unauthenticated Access", Severity: "high", Confidence: model.ConfConfirmed, Detection: "behaviour",
+		Engine: "nuclei", EngineRef: "grafana-unauth-access", Synopsis: "template text"}
+	rec(tmpl)
+	rec(model.Finding{Title: "Grafana lists dashboards without login", Severity: "medium", Confidence: model.ConfConfirmed, Detection: "behaviour",
+		Engine: "native", EngineRef: "BBL-HTTP-0025", Synopsis: "check text", Remediation: "disable anonymous access"})
+	rec(tmpl)
+	rows, _ := s.ListFindings(ctx, a, "")
+	if len(rows) != 1 {
+		t.Fatalf("rows=%+v", rows)
+	}
+	if r := rows[0]; r.Title != "Grafana lists dashboards without login" || r.Synopsis != "check text" || r.Severity != "high" {
+		t.Fatalf("got %+v", r)
+	}
+}

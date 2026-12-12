@@ -141,8 +141,19 @@ func (s *Store) RecordFinding(ctx context.Context, scanID int64, f model.Finding
 			// The same CVE found two ways on one port (a version match and a check that read the configuration or saw the
 			// behaviour) is one finding. Its text comes from the stronger, non-version report: "SSH Terrapin Prefix
 			// Truncation Weakness" with the algorithms that prove it, not "CVE-2023-48795: OpenSSH 8.4".
-			if f.Detection != "version" && rowDet == "version" &&
-				(!seenThisScan || model.ConfidenceRank(f.Confidence) > model.ConfidenceRank(curConf)) {
+			// The same non-CVE issue reported by Babylon's own check and by a Nuclei template (correlate's canonical keys)
+			// takes the check's text, whichever engine ran first: it is written for the finding and carries the
+			// evidence, and the name no longer depends on stage order (lab run 6: Grafana, Docker, Jupyter, ...).
+			nativeOverTemplate := false
+			if f.Engine == "native" && len(f.CVEs) == 0 && f.Detection != "version" && rowDet != "version" {
+				var hasNative bool
+				if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM finding_occurrence WHERE finding_id=? AND engine='native')`, fid).Scan(&hasNative); err != nil {
+					return err
+				}
+				nativeOverTemplate = !hasNative
+			}
+			if nativeOverTemplate || (f.Detection != "version" && rowDet == "version" &&
+				(!seenThisScan || model.ConfidenceRank(f.Confidence) > model.ConfidenceRank(curConf))) {
 				if _, err := tx.Exec(`UPDATE finding SET title=?, family=COALESCE(?,family), synopsis=COALESCE(?,synopsis),
 					description=COALESCE(?,description), remediation=COALESCE(?,remediation) WHERE id=?`,
 					f.Title, nullable(f.Family), nullable(f.Synopsis), nullable(f.Description), nullable(f.Remediation), fid); err != nil {

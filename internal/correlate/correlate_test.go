@@ -63,3 +63,33 @@ func TestCanonicalKeyMergesEnginesOnNonCVEFindings(t *testing.T) {
 		t.Fatal("unmapped checks keep an engine-specific key")
 	}
 }
+
+// Lab run 6 listed each of these twice: a native check (or pack rule) and a Nuclei template for the same exposed API.
+func TestExposedAPIsMergeAcrossEngines(t *testing.T) {
+	pairs := [][2]string{
+		{"native:docker-api-open", "nuclei:exposed-dockerd"},
+		{"native:kibana-open", "nuclei:exposed-kibana"},
+		{"native:consul-api-open", "nuclei:hashicorp-consul-unauth"},
+		{"native:jupyter-open", "nuclei:unauth-jupyter-lab"},
+		{"native:jupyter-open", "nuclei:jupyter-notebooks-exposed"},
+		{"native:prometheus-open", "nuclei:prometheus-unauth"},
+		{"native:BBL-HTTP-0025", "nuclei:grafana-unauth-access"},
+		{"native:BBL-HTTP-0014", "nuclei:exposed-nomad"},
+		{"native:BBL-HTTP-0029", "nuclei:unauthenticated-alert-manager"},
+	}
+	split := func(k string) (string, string) {
+		i := strings.Index(k, ":")
+		return k[:i], k[i+1:]
+	}
+	for _, p := range pairs {
+		ea, ra := split(p[0])
+		eb, rb := split(p[1])
+		if Fingerprint("10.0.0.5", 80, "tcp", nil, CheckKey(ea, ra)) != Fingerprint("10.0.0.5", 80, "tcp", nil, CheckKey(eb, rb)) {
+			t.Errorf("%s and %s must be one finding", p[0], p[1])
+		}
+	}
+	// Different issues on the same service stay apart (Prometheus metrics exposed on Jupyter is its own finding).
+	if CheckKey("nuclei", "prometheus-metrics") == CheckKey("native", "jupyter-open") {
+		t.Error("prometheus-metrics must not merge into jupyter")
+	}
+}

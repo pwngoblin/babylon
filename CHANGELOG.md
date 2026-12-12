@@ -26,6 +26,7 @@
 - Web: pages that any site can frame (clickjacking) and login forms served over plain HTTP are reported (with `--allow-active`; one GET of the entry page per web service, redirects followed only on the same service).
 
 ### Fixed
+- Exposed Docker, Kibana, Consul, Jupyter, Prometheus, Grafana, Nomad and Alertmanager APIs were each reported twice (Babylon's check and a Nuclei template); they are now one finding, named by Babylon's check whichever engine ran first.
 - Lab: Tomcat and Solr heaps are capped and Cassandra, Tomcat and Solr restart after an out-of-memory kill, so the whole lab fits the Docker VM; lab run 6 found 94 of 94 expectations with every service up.
 - SSH host keys shorter than 2048 bits were missed on every OpenSSH 8.8 or later: Nmap's `ssh-hostkey` asks only for `ssh-rsa`, which those servers no longer advertise, so the RSA key was never read. With `--allow-active`, one SSH handshake per such port (offering rsa-sha2-512/256, stopped before authentication) now reads it. Found by a live lab scan.
 - chargen detection matched only a stream that starts at "!"; it now accepts any block of the rotating pattern (TCP and UDP).
