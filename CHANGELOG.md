@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- Distribution-tagged banners: a CVE fixed in a package revision uploaded before the release ("1.22.1-1" against Debian 12's 1.22.1-9) is no longer counted as fixed in a later update. A grouped finding's CVE list now follows the latest scan instead of keeping CVEs earlier scans reported (#72).
 - Safety: Nuclei templates that write to a shared cache never run: the tags `poisoning` and `cache-poisoning` are denied, and six templates tagged only `cache` (generic and Next.js cache poisoning, the Varnish PURGE) are denied by id, in the index and again with `-exclude-id` (#150).
 - Nuclei: one template that never finishes against one server no longer ends the job. Isolating it in a full batch takes about eight halvings, and the 5-minute stall budget ran out one halving early, dropping every later template; the budget now fits a full bisection and resets once the culprit is found.
 - Pack checks over HTTP fall back to plain HTTP when Nmap marked the port TLS but HTTPS did not match (a Traefik entrypoint answers both on one port).
@@ -15,6 +16,7 @@
 - Build: Go 1.27.5 and golang.org/x/net 0.64.0 (GO-2026-7052, excessive CPU in HTTP/2 trailer handling); govulncheck was failing every CI run.
 
 ### Added
+- Apache and nginx banners without a distribution tag (Debian's nginx sends none) are answered from Debian/Ubuntu advisory data when another service on the host names the distribution (an SSH banner) and a release ships exactly that version; findings say the distribution was inferred and from what (#72).
 - MySQL and MariaDB handshakes and Ubuntu's PHP `X-Powered-By` name the exact Debian/Ubuntu package build; those are now matched against the distribution's advisories like the credentialed audit (Nmap's `http-headers` script is now run, nmap categories discovery,safe). Debian's PHP behind a Debian-tagged web server gets the distribution-tag verdict. Lab: Ubuntu MySQL and PHP 142 guesses to 0, a 2023 Debian MariaDB and PHP exactly the credentialed 19 and 62 (#72).
 - Apache and nginx banners that name Debian or Ubuntu ("Apache/2.4.52 (Ubuntu)") are matched against that release's own advisory data instead of upstream NVD ranges: CVEs fixed in a later upstream version are firm, CVEs fixed in a package update of the same upstream version become one tentative finding naming the package version to check for, and CVEs the release never had are dropped. On a fully updated Ubuntu 22.04 that is 2 findings instead of 90 guesses; on a 2023 Debian 12 Apache it is exactly the credentialed scan's 72 CVEs (#72).
 - Lab: 12 more real-software services for the pack and API checks (Apache status/info/WebDAV, nginx status and Basic auth, Prometheus, Alertmanager, node_exporter, etcd, CouchDB 2.3, Traefik, Grafana anonymous, Nomad, xinetd echo/daytime/chargen/telnet, Java RMI and JDWP); 19 manifest expectations. Oracle and SQL Server lab containers moved to the `audit` compose profile.
