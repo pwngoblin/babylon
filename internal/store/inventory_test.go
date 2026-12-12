@@ -95,3 +95,17 @@ func TestHostsWithoutServices(t *testing.T) {
 		t.Fatalf("got %v, %v; want only 10.0.0.5", got, err)
 	}
 }
+
+func TestSetScanNameReachesKB(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	id, _ := s.CreateScan(ctx, "a", "basic", []string{"10.0.0.5"}, map[string]any{})
+	if err := s.SetScanName(ctx, id, "10.0.0.5", "Intranet.Lab."); err != nil {
+		t.Fatal(err)
+	}
+	aid, _ := s.AssetID(ctx, "10.0.0.5")
+	kb, _ := s.KB(ctx, id, aid)
+	if string(kb[KeyScanName]) != `"intranet.lab"` {
+		t.Fatalf("kb = %s", kb[KeyScanName])
+	}
+}
