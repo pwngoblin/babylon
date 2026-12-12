@@ -111,6 +111,9 @@ type Finding struct {
 	Evidence    string
 	Confidence  string // default confirmed: checks read observed data
 	Detection   string // default config
+	// Key, when set, names this issue within its check: the fingerprint is then check+key, stable across scans
+	// whatever else the check reports on the port (one TLS check reports SSLv3, RC4 and an expired certificate apart).
+	Key string
 }
 
 // Order returns checks in dependency order (stable by ID within a level) and
@@ -213,7 +216,9 @@ func RunHost(ctx context.Context, st *store.Store, scanID int64, env *Env, order
 			// end-of-life database that also lacks TLS) must not have them merged
 			// into one by the shared fingerprint: later ones are keyed by title.
 			pk := fmt.Sprintf("%d/%s", mf.Port, mf.Proto)
-			if seen[pk] {
+			if f.Key != "" {
+				mf.Fingerprint = correlate.Fingerprint(env.Address, mf.Port, mf.Proto, nil, correlate.CheckKey("native", c.ID+"#"+f.Key))
+			} else if seen[pk] {
 				mf.Fingerprint = correlate.Fingerprint(env.Address, mf.Port, mf.Proto, nil, correlate.CheckKey("native", c.ID+"#"+f.Title))
 			}
 			seen[pk] = true

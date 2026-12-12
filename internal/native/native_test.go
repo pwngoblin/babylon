@@ -177,18 +177,55 @@ func TestEachCheckFiresOnVulnerableOutputAndNotOnSafe(t *testing.T) {
 	}
 }
 
-func TestTLSIssues(t *testing.T) {
+// Each TLS weakness is its own finding with its own key, CVEs and fix (Nessus reports them apart). Input is shaped like
+// what Nmap's ssl-enum-ciphers and ssl-cert give.
+func TestTLSIssueFindings(t *testing.T) {
 	now := time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)
-	issues, sev := TLSIssues([]string{"TLSv1.0 is enabled (deprecated protocol)"}, "2021-01-01T00:00:00", "cn=a", "cn=a", now)
-	joined := strings.Join(issues, "|")
-	if sev != "medium" || !strings.Contains(joined, "expired on 2021-01-01") || !strings.Contains(joined, "self-signed") || !strings.Contains(joined, "deprecated") {
-		t.Fatalf("sev=%s issues=%v", sev, issues)
+	c := func(name, kex string) model.TLSCipher {
+		return model.TLSCipher{Name: name, Strength: "C", KexInfo: kex}
 	}
-	if _, sev := TLSIssues([]string{"SSLv3 is enabled (broken protocol)"}, "", "", "", now); sev != "high" {
-		t.Errorf("SSLv3 must be high, got %s", sev)
+	protos := []model.TLSProtocol{
+		{Name: "SSLv3", Ciphers: []model.TLSCipher{c("TLS_RSA_WITH_RC4_128_SHA", "rsa 1024"), c("TLS_RSA_EXPORT_WITH_RC4_40_MD5", "rsa 512")}},
+		{Name: "TLSv1.0", Ciphers: []model.TLSCipher{c("TLS_RSA_WITH_3DES_EDE_CBC_SHA", "rsa 1024"), c("TLS_DHE_RSA_WITH_AES_128_CBC_SHA", "dh 1024"),
+			c("TLS_DH_anon_WITH_AES_128_CBC_SHA", "dh 2048"), c("TLS_RSA_WITH_NULL_SHA", "rsa 1024")}},
+		{Name: "TLSv1.2", Ciphers: []model.TLSCipher{c("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "secp256r1"), c("TLS_DHE_RSA_WITH_AES_256_GCM_SHA384", "dh 2048")}},
 	}
-	if issues, _ := TLSIssues(nil, "2030-01-01T00:00:00", "cn=a", "cn=ca", now); len(issues) != 0 {
-		t.Errorf("healthy cert flagged: %v", issues)
+	v := viewFromNmap(protos, "commonName=a", "commonName=a", "2020-01-01T00:00:00", "2021-01-01T00:00:00", "sha1WithRSAEncryption", "rsa", 1024)
+	got := map[string]Finding{}
+	for _, f := range tlsIssueFindings(443, "tcp", v, now) {
+		if _, dup := got[f.Key]; dup {
+			t.Fatalf("key %s reported twice", f.Key)
+		}
+		got[f.Key] = f
+	}
+	for _, k := range []string{"sslv3", "tls10", "sweet32", "rc4", "null", "anon", "export", "logjam", "cert-expired", "self-signed", "weak-hash", "short-rsa"} {
+		if _, ok := got[k]; !ok {
+			t.Errorf("missing %s", k)
+		}
+	}
+	for _, k := range []string{"tls11", "no-modern", "sslv2", "cert-expiring", "cert-not-yet-valid"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("unexpected %s", k)
+		}
+	}
+	if f := got["logjam"]; strings.Contains(f.Evidence, "dh 2048") || !strings.Contains(f.Evidence, "TLS_DHE_RSA_WITH_AES_128_CBC_SHA (dh 1024)") {
+		t.Errorf("logjam evidence must list only the 1024-bit group: %q", f.Evidence)
+	}
+	if f := got["export"]; strings.Contains(got["rc4"].Evidence, "EXPORT") || !strings.Contains(f.Evidence, "EXPORT") {
+		t.Errorf("export suites belong to the export finding only: rc4=%q export=%q", got["rc4"].Evidence, f.Evidence)
+	}
+	if f := got["sslv3"]; f.Severity != "high" || len(f.CVEs) != 1 || f.CVEs[0] != "CVE-2014-3566" {
+		t.Errorf("sslv3: %+v", f)
+	}
+
+	// A modern endpoint with a CA-issued certificate is clean; without a cipher enumeration no cipher claim is made.
+	clean := viewFromNmap([]model.TLSProtocol{{Name: "TLSv1.2", Ciphers: []model.TLSCipher{c("TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", "secp256r1")}},
+		{Name: "TLSv1.3"}}, "commonName=a", "commonName=ca", "2026-01-01T00:00:00", "2027-06-01T00:00:00", "sha256WithRSAEncryption", "rsa", 2048)
+	if fs := tlsIssueFindings(443, "tcp", clean, now); len(fs) != 0 {
+		t.Errorf("clean endpoint flagged: %+v", fs)
+	}
+	if fs := tlsIssueFindings(443, "tcp", tlsView{Subject: "x", Issuer: "y"}, now); len(fs) != 0 {
+		t.Errorf("nothing known, nothing claimed: %+v", fs)
 	}
 }
 

@@ -296,20 +296,24 @@ func ScriptKey(port int, proto, script string) string {
 
 // TLSRow is stored TLS information for one service.
 type TLSRow struct {
-	Port     int
-	Proto    string
-	Subject  string
-	Issuer   string
-	NotAfter string
-	KeyType  string
-	KeyBits  int
-	Weak     []string
+	Port      int
+	Proto     string
+	Subject   string
+	Issuer    string
+	NotBefore string
+	NotAfter  string
+	SigAlgo   string
+	KeyType   string
+	KeyBits   int
+	Weak      []string
+	Protocols []model.TLSProtocol // every protocol and cipher ssl-enum-ciphers saw
 }
 
 // TLSForAsset returns TLS details for an asset's services in a scan.
 func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRow, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT v.port, v.proto, COALESCE(t.subject,''), COALESCE(t.issuer,''), COALESCE(t.not_after,''),
-		COALESCE(t.key_type,''), COALESCE(t.key_bits,0), COALESCE(t.weak_json,'[]')
+	rows, err := s.DB.QueryContext(ctx, `SELECT v.port, v.proto, COALESCE(t.subject,''), COALESCE(t.issuer,''), COALESCE(t.not_before,''),
+		COALESCE(t.not_after,''), COALESCE(t.sig_algo,''), COALESCE(t.key_type,''), COALESCE(t.key_bits,0), COALESCE(t.weak_json,'[]'),
+		COALESCE(t.protocols_json,'[]')
 		FROM tls_info t JOIN service v ON v.id=t.service_id WHERE v.scan_id=? AND v.asset_id=? ORDER BY v.port`, scanID, assetID)
 	if err != nil {
 		return nil, err
@@ -318,11 +322,13 @@ func (s *Store) TLSForAsset(ctx context.Context, scanID, assetID int64) ([]TLSRo
 	var out []TLSRow
 	for rows.Next() {
 		var r TLSRow
-		var weak string
-		if err := rows.Scan(&r.Port, &r.Proto, &r.Subject, &r.Issuer, &r.NotAfter, &r.KeyType, &r.KeyBits, &weak); err != nil {
+		var weak, protos string
+		if err := rows.Scan(&r.Port, &r.Proto, &r.Subject, &r.Issuer, &r.NotBefore, &r.NotAfter, &r.SigAlgo, &r.KeyType, &r.KeyBits,
+			&weak, &protos); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(weak), &r.Weak)
+		_ = json.Unmarshal([]byte(protos), &r.Protocols)
 		out = append(out, r)
 	}
 	return out, rows.Err()

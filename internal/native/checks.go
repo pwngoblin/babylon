@@ -3,9 +3,7 @@ package native
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
-	"time"
 
 	"babylon/internal/policy"
 )
@@ -398,51 +396,11 @@ var tlsWeakness = Check{
 	Run: func(e *Env) []Finding {
 		var out []Finding
 		for _, t := range e.TLS {
-			issues, sev := TLSIssues(t.Weak, t.NotAfter, t.Subject, t.Issuer, e.Now)
-			if len(issues) == 0 {
-				continue
-			}
-			out = append(out, Finding{Port: t.Port, Proto: t.Proto, Title: "TLS Configuration Weaknesses", Severity: sev,
-				Synopsis:    "The TLS service uses weak protocols, ciphers or certificate settings.",
-				Description: "Weak TLS settings allow downgrade or decryption attacks and indicate poor certificate hygiene.",
-				Remediation: "Disable SSLv2/SSLv3/TLS 1.0/1.1 and weak ciphers, use RSA 2048+ or ECDSA keys with SHA-256+, and renew expired certificates.",
-				Evidence:    strings.Join(issues, "\n")})
+			v := viewFromNmap(t.Protocols, t.Subject, t.Issuer, t.NotBefore, t.NotAfter, t.SigAlgo, t.KeyType, t.KeyBits)
+			out = append(out, tlsIssueFindings(t.Port, t.Proto, v, e.Now)...)
 		}
 		return out
 	},
-}
-
-// TLSIssues turns stored TLS facts into issue strings and a severity.
-func TLSIssues(weak []string, notAfter, subject, issuer string, now time.Time) ([]string, string) {
-	issues := append([]string(nil), weak...)
-	sev := "low"
-	for _, w := range weak {
-		switch {
-		case strings.Contains(w, "SSLv2") || strings.Contains(w, "SSLv3") || strings.Contains(w, "broken protocol"):
-			sev = maxSev(sev, "high")
-		case strings.Contains(w, "deprecated protocol") || strings.Contains(w, "weak cipher") || strings.Contains(w, "shorter than 2048"):
-			sev = maxSev(sev, "medium")
-		}
-	}
-	if notAfter != "" {
-		if t, err := time.Parse("2006-01-02T15:04:05", notAfter); err == nil && t.Before(now) {
-			issues = append(issues, "certificate expired on "+t.Format("2006-01-02"))
-			sev = maxSev(sev, "medium")
-		}
-	}
-	if subject != "" && subject == issuer {
-		issues = append(issues, "certificate is self-signed")
-	}
-	sort.Strings(issues)
-	return issues, sev
-}
-
-func maxSev(a, b string) string {
-	rank := map[string]int{"low": 1, "medium": 2, "high": 3, "critical": 4}
-	if rank[b] > rank[a] {
-		return b
-	}
-	return a
 }
 
 // ---- helpers ----
